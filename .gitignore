@@ -1,0 +1,102 @@
+# ============ 操作系统文件 ============
+# Windows
+Thumbs.db
+ehthumbs.db
+Desktop.ini
+$RECYCLE.BIN/
+
+# macOS
+.DS_Store
+.AppleDouble
+.LSOverride
+._*
+
+# Linux
+*~
+.fuse_hidden*
+.Trash-*
+
+# ============ 编辑器 / IDE ============
+# VS Code
+.vscode/
+!.vscode/extensions.json
+!.vscode/settings.json.example
+
+# IntelliJ IDEA / WebStorm
+.idea/
+*.iml
+*.iws
+*.ipr
+
+# Sublime Text
+*.sublime-project
+*.sublime-workspace
+
+# Vim / Emacs
+*.swp
+*.swo
+*~
+.\#*
+
+# ============ Node / 包管理 ============
+node_modules/
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+package-lock.json
+yarn.lock
+pnpm-lock.yaml
+
+# ============ 构建产物 ============
+dist/
+build/
+out/
+*.min.js
+*.min.css
+
+# ============ 日志文件 ============
+*.log
+logs/
+*.pid
+*.seed
+*.pid.lock
+
+# ============ 环境配置 ============
+.env
+.env.local
+.env.*.local
+config.local.js
+
+# ============ 临时文件 ============
+tmp/
+temp/
+.cache/
+
+# ============ 上传文件 ============
+uploads/
+
+# ============ 浏览器测试 / 截图 ============
+screenshots/
+test-results/
+playwright-report/
+blob-report/
+playwright/.cache/
+
+# ============ 部署相关 ============
+.vercel
+.netlify
+.firebase
+
+# ============ 系统文件 ============
+# Windows 缩略图
+Thumbs.db
+# macOS
+._*
+.DS_Store
+
+# ============ 项目相关 ============
+# 本地保存的练习记录
+records/
+userdata/
+*.local.json

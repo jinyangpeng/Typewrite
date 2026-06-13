@@ -1,0 +1,2304 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>王者荣耀对战模式 - Typewrite</title>
+    <link rel="stylesheet" href="styles.css">
+</head>
+<body class="battle-fullscreen">
+    <!-- 背景粒子效果容器 -->
+    <canvas id="backgroundParticles" class="particle-canvas"></canvas>
+    
+    <div class="battle-container">
+        <!-- 顶部触发区域 -->
+        <div class="status-bar-trigger"></div>
+        <!-- 顶部状态栏 -->
+        <div class="status-bar battle-status-bar">
+            <div class="status-item">
+                <button onclick="location.href='index.html'" class="btn home-btn status-home-btn">🏠 返回首页</button>
+            </div>
+            <div class="status-item level-display" id="currentLevel">第1关 倔强青铜</div>
+            <div class="status-item score-display">得分: <span id="score">0</span></div>
+            <div class="status-item player-health-display">
+                血量: <span id="playerHealthText">1200/1200</span>
+            </div>
+            <div class="status-item">
+                <button id="fullscreenBtn" class="btn fullscreen-btn status-fullscreen-btn">⛶ 全屏</button>
+            </div>
+        </div>
+        
+        <!-- 上下布局主容器 -->
+        <div class="battle-main-layout">
+            <!-- 上方：敌方区域 -->
+            <div class="battle-top-panel">
+                <div class="panel-side-labels">
+                    <div class="side-label">敌方英雄</div>
+                </div>
+                <div class="enemy-zone" id="enemyZone">
+                </div>
+            </div>
+            
+            <!-- 下方：我方区域 -->
+            <div class="battle-bottom-panel">
+                <div class="panel-side-labels">
+                    <div class="side-label">我方召唤师</div>
+                </div>
+                <div class="player-content">
+                    <div class="player-hero" id="playerHero">
+                        <div class="player-health-display-top">
+                            <div class="player-health-text-top" id="playerHealthTextTop">1200/1200</div>
+                            <div class="player-health-bar-top">
+                                <div class="player-health-fill-top" id="playerHealthFillTop"></div>
+                            </div>
+                        </div>
+                        <div class="player-avatar">👑</div>
+                        <div class="player-name">召唤师</div>
+                        <input type="text" class="player-input" id="playerInput" spellcheck="false" autocomplete="off" placeholder="输入字母攻击">
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- 特效容器 -->
+    <div class="effect-container" id="effectContainer"></div>
+    
+    <!-- 音乐控制按钮 -->
+    <button id="musicToggle" class="music-toggle" title="背景音乐">
+        🎵
+    </button>
+
+    <!-- 引入粒子效果库和主脚本 -->
+    <script src="particles.js"></script>
+    <script>
+        // ========== 背景音乐系统 ==========
+        let audioContext = null;
+        let musicPlaying = false;
+        let musicInterval = null;
+        let masterGain = null;
+        
+        // 初始化音频上下文
+        function initAudio() {
+            if (!audioContext) {
+                audioContext = new (window.AudioContext || window.webkitAudioContext)();
+                masterGain = audioContext.createGain();
+                masterGain.connect(audioContext.destination);
+                masterGain.gain.value = 0.15;
+            }
+        }
+        
+        // 播放音符
+        function playNote(frequency, duration, time, type = 'sine') {
+            if (!audioContext) return;
+            
+            const oscillator = audioContext.createOscillator();
+            const gainNode = audioContext.createGain();
+            
+            oscillator.type = type;
+            oscillator.frequency.value = frequency;
+            
+            oscillator.connect(gainNode);
+            gainNode.connect(masterGain);
+            
+            gainNode.gain.setValueAtTime(0, time);
+            gainNode.gain.linearRampToValueAtTime(0.3, time + 0.05);
+            gainNode.gain.exponentialRampToValueAtTime(0.01, time + duration);
+            
+            oscillator.start(time);
+            oscillator.stop(time + duration);
+        }
+        
+        // 生成游戏风格背景音乐
+        function playBackgroundMusic() {
+            if (!audioContext) return;
+            
+            // 游戏风格和弦进行
+            const chordPatterns = [
+                [261.63, 329.63, 392.00], // C major
+                [293.66, 369.99, 440.00], // D minor
+                [329.63, 415.30, 493.88], // E minor
+                [349.23, 440.00, 523.25], // F major
+            ];
+            
+            const melodyNotes = [
+                523.25, 587.33, 659.25, 698.46, 783.99, 880.00, 987.77, 1046.50
+            ];
+            
+            let beat = 0;
+            const bpm = 120;
+            const beatDuration = 60 / bpm;
+            
+            musicInterval = setInterval(() => {
+                if (!musicPlaying) return;
+                
+                const time = audioContext.currentTime;
+                const chordIndex = Math.floor(beat / 4) % chordPatterns.length;
+                const chord = chordPatterns[chordIndex];
+                
+                // 每拍播放和弦
+                if (beat % 2 === 0) {
+                    chord.forEach((freq, i) => {
+                        playNote(freq, beatDuration * 1.8, time + i * 0.02, 'triangle');
+                    });
+                }
+                
+                // 随机播放旋律音符
+                if (beat % 1 === 0 && Math.random() > 0.5) {
+                    const melodyNote = melodyNotes[Math.floor(Math.random() * melodyNotes.length)];
+                    playNote(melodyNote, beatDuration * 0.5, time, 'sine');
+                }
+                
+                // 低音
+                if (beat % 4 === 0) {
+                    playNote(chord[0] / 2, beatDuration * 3.5, time, 'sawtooth');
+                }
+                
+                beat++;
+            }, beatDuration * 1000);
+        }
+        
+        // 切换音乐
+        function toggleMusic() {
+            initAudio();
+            
+            if (musicPlaying) {
+                musicPlaying = false;
+                if (musicInterval) {
+                    clearInterval(musicInterval);
+                    musicInterval = null;
+                }
+                document.getElementById('musicToggle').textContent = '🎵';
+                document.getElementById('musicToggle').classList.remove('active');
+            } else {
+                musicPlaying = true;
+                playBackgroundMusic();
+                document.getElementById('musicToggle').textContent = '🔊';
+                document.getElementById('musicToggle').classList.add('active');
+            }
+        }
+        
+        // 绑定音乐按钮事件
+        document.getElementById('musicToggle').addEventListener('click', toggleMusic);
+        
+        // ========== 英雄数据 ==========
+        // 王者荣耀英雄数据 - 根据英雄定位设计攻防属性
+        // 职业配色：战士-红色系，法师-紫色系，射手-绿色系，坦克-蓝色系，刺客-黑色系，辅助-金色系
+        const heroes = [
+            // 刺客类 - 高攻击，低防御
+            { name: "李白", role: "assassin", attack: 35, defense: 15, color: "#2d3436" },
+            { name: "韩信", role: "assassin", attack: 32, defense: 18, color: "#2d3436" },
+            { name: "兰陵王", role: "assassin", attack: 38, defense: 12, color: "#2d3436" },
+            { name: "阿轲", role: "assassin", attack: 40, defense: 10, color: "#2d3436" },
+            { name: "娜可露露", role: "assassin", attack: 36, defense: 14, color: "#2d3436" },
+            { name: "橘右京", role: "assassin", attack: 34, defense: 16, color: "#2d3436" },
+            { name: "百里玄策", role: "assassin", attack: 38, defense: 12, color: "#2d3436" },
+            { name: "裴擒虎", role: "assassin", attack: 33, defense: 17, color: "#2d3436" },
+            { name: "司马懿", role: "assassin", attack: 37, defense: 13, color: "#2d3436" },
+            { name: "元歌", role: "assassin", attack: 35, defense: 15, color: "#2d3436" },
+            { name: "镜", role: "assassin", attack: 39, defense: 11, color: "#2d3436" },
+            { name: "澜", role: "assassin", attack: 37, defense: 13, color: "#2d3436" },
+            { name: "云缨", role: "assassin", attack: 34, defense: 16, color: "#2d3436" },
+            { name: "暃", role: "assassin", attack: 36, defense: 14, color: "#2d3436" },
+            { name: "刀锋宝贝", role: "assassin", attack: 38, defense: 12, color: "#2d3436" },
+            { name: "祝融", role: "assassin", attack: 35, defense: 15, color: "#2d3436" },
+            
+            // 战士类 - 平衡攻防
+            { name: "铠", role: "fighter", attack: 25, defense: 25, color: "#e74c3c" },
+            { name: "赵云", role: "fighter", attack: 28, defense: 22, color: "#e74c3c" },
+            { name: "典韦", role: "fighter", attack: 30, defense: 20, color: "#e74c3c" },
+            { name: "吕布", role: "fighter", attack: 26, defense: 24, color: "#e74c3c" },
+            { name: "关羽", role: "fighter", attack: 24, defense: 26, color: "#e74c3c" },
+            { name: "花木兰", role: "fighter", attack: 29, defense: 21, color: "#e74c3c" },
+            { name: "孙策", role: "fighter", attack: 27, defense: 23, color: "#e74c3c" },
+            { name: "亚瑟", role: "fighter", attack: 22, defense: 28, color: "#e74c3c" },
+            { name: "曹操", role: "fighter", attack: 26, defense: 24, color: "#e74c3c" },
+            { name: "老夫子", role: "fighter", attack: 25, defense: 25, color: "#e74c3c" },
+            { name: "达摩", role: "fighter", attack: 28, defense: 22, color: "#e74c3c" },
+            { name: "杨戬", role: "fighter", attack: 26, defense: 24, color: "#e74c3c" },
+            { name: "哪吒", role: "fighter", attack: 24, defense: 26, color: "#e74c3c" },
+            { name: "雅典娜", role: "fighter", attack: 27, defense: 23, color: "#e74c3c" },
+            { name: "宫本武藏", role: "fighter", attack: 29, defense: 21, color: "#e74c3c" },
+            { name: "亚连", role: "fighter", attack: 28, defense: 22, color: "#e74c3c" },
+            { name: "姬小满", role: "fighter", attack: 27, defense: 23, color: "#e74c3c" },
+            { name: "司空震", role: "fighter", attack: 26, defense: 24, color: "#e74c3c" },
+            { name: "云中君", role: "fighter", attack: 28, defense: 22, color: "#e74c3c" },
+            { name: "李信", role: "fighter", attack: 29, defense: 21, color: "#e74c3c" },
+            { name: "曜", role: "fighter", attack: 27, defense: 23, color: "#e74c3c" },
+            { name: "马超", role: "fighter", attack: 30, defense: 20, color: "#e74c3c" },
+            { name: "蒙恬", role: "fighter", attack: 25, defense: 25, color: "#e74c3c" },
+            { name: "夏洛特", role: "fighter", attack: 26, defense: 24, color: "#e74c3c" },
+            
+            // 法师类 - 中等攻击，低防御
+            { name: "露娜", role: "mage", attack: 30, defense: 15, color: "#9b59b6" },
+            { name: "貂蝉", role: "mage", attack: 28, defense: 18, color: "#9b59b6" },
+            { name: "不知火舞", role: "mage", attack: 32, defense: 14, color: "#9b59b6" },
+            { name: "安琪拉", role: "mage", attack: 30, defense: 15, color: "#9b59b6" },
+            { name: "王昭君", role: "mage", attack: 28, defense: 17, color: "#9b59b6" },
+            { name: "妲己", role: "mage", attack: 26, defense: 19, color: "#9b59b6" },
+            { name: "小乔", role: "mage", attack: 27, defense: 18, color: "#9b59b6" },
+            { name: "甄姬", role: "mage", attack: 25, defense: 20, color: "#9b59b6" },
+            { name: "周瑜", role: "mage", attack: 28, defense: 17, color: "#9b59b6" },
+            { name: "诸葛亮", role: "mage", attack: 32, defense: 14, color: "#9b59b6" },
+            { name: "嬴政", role: "mage", attack: 30, defense: 16, color: "#9b59b6" },
+            { name: "武则天", role: "mage", attack: 34, defense: 12, color: "#9b59b6" },
+            { name: "干将莫邪", role: "mage", attack: 33, defense: 13, color: "#9b59b6" },
+            { name: "张良", role: "mage", attack: 26, defense: 19, color: "#9b59b6" },
+            { name: "姜子牙", role: "mage", attack: 24, defense: 21, color: "#9b59b6" },
+            { name: "弈星", role: "mage", attack: 28, defense: 17, color: "#9b59b6" },
+            { name: "沈梦溪", role: "mage", attack: 29, defense: 16, color: "#9b59b6" },
+            { name: "上官婉儿", role: "mage", attack: 31, defense: 15, color: "#9b59b6" },
+            { name: "海月", role: "mage", attack: 30, defense: 16, color: "#9b59b6" },
+            { name: "金蝉", role: "mage", attack: 27, defense: 18, color: "#9b59b6" },
+            { name: "朵莉亚", role: "mage", attack: 28, defense: 17, color: "#9b59b6" },
+            { name: "洛里昂", role: "mage", attack: 29, defense: 16, color: "#9b59b6" },
+            { name: "芈月", role: "mage", attack: 26, defense: 19, color: "#9b59b6" },
+            { name: "墨子", role: "mage", attack: 25, defense: 20, color: "#9b59b6" },
+            { name: "高渐离", role: "mage", attack: 28, defense: 17, color: "#9b59b6" },
+            { name: "扁鹊", role: "mage", attack: 24, defense: 21, color: "#9b59b6" },
+            { name: "钟馗", role: "mage", attack: 26, defense: 19, color: "#9b59b6" },
+            { name: "杨玉环", role: "mage", attack: 27, defense: 18, color: "#9b59b6" },
+            { name: "女娲", role: "mage", attack: 29, defense: 16, color: "#9b59b6" },
+            
+            // 射手类 - 高攻击，低防御
+            { name: "孙尚香", role: "marksman", attack: 36, defense: 12, color: "#27ae60" },
+            { name: "后羿", role: "marksman", attack: 34, defense: 14, color: "#27ae60" },
+            { name: "鲁班七号", role: "marksman", attack: 35, defense: 13, color: "#27ae60" },
+            { name: "马可波罗", role: "marksman", attack: 33, defense: 15, color: "#27ae60" },
+            { name: "狄仁杰", role: "marksman", attack: 32, defense: 16, color: "#27ae60" },
+            { name: "虞姬", role: "marksman", attack: 34, defense: 14, color: "#27ae60" },
+            { name: "黄忠", role: "marksman", attack: 36, defense: 12, color: "#27ae60" },
+            { name: "成吉思汗", role: "marksman", attack: 35, defense: 13, color: "#27ae60" },
+            { name: "百里守约", role: "marksman", attack: 38, defense: 10, color: "#27ae60" },
+            { name: "公孙离", role: "marksman", attack: 33, defense: 15, color: "#27ae60" },
+            { name: "李元芳", role: "marksman", attack: 32, defense: 16, color: "#27ae60" },
+            { name: "伽罗", role: "marksman", attack: 34, defense: 14, color: "#27ae60" },
+            { name: "戈娅", role: "marksman", attack: 35, defense: 13, color: "#27ae60" },
+            { name: "莱西奥", role: "marksman", attack: 34, defense: 14, color: "#27ae60" },
+            { name: "敖隐", role: "marksman", attack: 36, defense: 12, color: "#27ae60" },
+            { name: "艾琳", role: "marksman", attack: 33, defense: 15, color: "#27ae60" },
+            { name: "蒙犽", role: "marksman", attack: 32, defense: 16, color: "#27ae60" },
+            
+            // 坦克类 - 低攻击，高防御
+            { name: "张飞", role: "tank", attack: 18, defense: 32, color: "#3498db" },
+            { name: "牛魔", role: "tank", attack: 16, defense: 35, color: "#3498db" },
+            { name: "廉颇", role: "tank", attack: 20, defense: 30, color: "#3498db" },
+            { name: "程咬金", role: "tank", attack: 22, defense: 28, color: "#3498db" },
+            { name: "项羽", role: "tank", attack: 18, defense: 32, color: "#3498db" },
+            { name: "白起", role: "tank", attack: 17, defense: 33, color: "#3498db" },
+            { name: "刘禅", role: "tank", attack: 19, defense: 31, color: "#3498db" },
+            { name: "夏侯惇", role: "tank", attack: 21, defense: 29, color: "#3498db" },
+            { name: "刘邦", role: "tank", attack: 18, defense: 32, color: "#3498db" },
+            { name: "东皇太一", role: "tank", attack: 20, defense: 30, color: "#3498db" },
+            { name: "苏烈", role: "tank", attack: 19, defense: 31, color: "#3498db" },
+            { name: "梦奇", role: "tank", attack: 17, defense: 33, color: "#3498db" },
+            { name: "盾山", role: "tank", attack: 15, defense: 35, color: "#3498db" },
+            { name: "赵怀真", role: "tank", attack: 20, defense: 30, color: "#3498db" },
+            { name: "猪八戒", role: "tank", attack: 18, defense: 32, color: "#3498db" },
+            { name: "孙策", role: "tank", attack: 21, defense: 29, color: "#3498db" },
+            
+            // 辅助类 - 低攻击，高防御，团队增益
+            { name: "蔡文姬", role: "support", attack: 14, defense: 28, color: "#f39c12" },
+            { name: "大乔", role: "support", attack: 12, defense: 30, color: "#f39c12" },
+            { name: "孙膑", role: "support", attack: 15, defense: 27, color: "#f39c12" },
+            { name: "庄周", role: "support", attack: 16, defense: 26, color: "#f39c12" },
+            { name: "明世隐", role: "support", attack: 14, defense: 28, color: "#f39c12" },
+            { name: "鬼谷子", role: "support", attack: 15, defense: 27, color: "#f39c12" },
+            { name: "太乙真人", role: "support", attack: 16, defense: 26, color: "#f39c12" },
+            { name: "瑶", role: "support", attack: 13, defense: 29, color: "#f39c12" },
+            { name: "桑启", role: "support", attack: 14, defense: 28, color: "#f39c12" },
+            { name: "少司缘", role: "support", attack: 15, defense: 27, color: "#f39c12" },
+            { name: "鲁班大师", role: "support", attack: 16, defense: 26, color: "#f39c12" },
+            { name: "盾山", role: "support", attack: 15, defense: 27, color: "#f39c12" },
+            { name: "钟馗", role: "support", attack: 17, defense: 25, color: "#f39c12" },
+            { name: "张飞", role: "support", attack: 16, defense: 26, color: "#f39c12" },
+            { name: "牛魔", role: "support", attack: 14, defense: 28, color: "#f39c12" }
+        ];
+        
+        // 获取职业对应的渐变色
+        function getRoleGradient(role) {
+            const gradients = {
+                assassin: 'linear-gradient(135deg, #2d3436, #636e72)',
+                fighter: 'linear-gradient(135deg, #e74c3c, #c0392b)',
+                mage: 'linear-gradient(135deg, #9b59b6, #8e44ad)',
+                marksman: 'linear-gradient(135deg, #27ae60, #1e8449)',
+                tank: 'linear-gradient(135deg, #3498db, #2980b9)',
+                support: 'linear-gradient(135deg, #f39c12, #d68910)'
+            };
+            return gradients[role] || gradients.fighter;
+        }
+        
+        // 获取职业中文名
+        function getRoleName(role) {
+            const names = {
+                assassin: '刺客',
+                fighter: '战士',
+                mage: '法师',
+                marksman: '射手',
+                tank: '坦克',
+                support: '辅助'
+            };
+            return names[role] || '战士';
+        }
+        
+        // 获取职业图标SVG - 精致高级版
+        function getRoleIcon(role) {
+            const icons = {
+                assassin: `<svg viewBox="0 0 100 100" class="role-icon">
+                    <defs>
+                        <linearGradient id="assassinGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+                            <stop offset="0%" style="stop-color:#f5f0e6"/>
+                            <stop offset="30%" style="stop-color:#ebe5d8"/>
+                            <stop offset="70%" style="stop-color:#e0d8c8"/>
+                            <stop offset="100%" style="stop-color:#d4c8b0"/>
+                        </linearGradient>
+                        <linearGradient id="assassinCore" x1="0%" y1="0%" x2="100%" y2="100%">
+                            <stop offset="0%" style="stop-color:#8a7a6a"/>
+                            <stop offset="100%" style="stop-color:#5a5040"/>
+                        </linearGradient>
+                        <filter id="assassinShadow">
+                            <feDropShadow dx="0" dy="2" stdDeviation="2" flood-color="#000" flood-opacity="0.3"/>
+                        </filter>
+                    </defs>
+                    <path d="M50 3 L59 36 L98 36 L67 57 L78 97 L50 73 L22 97 L33 57 L2 36 L41 36 Z" fill="url(#assassinGrad)" filter="url(#assassinShadow)"/>
+                    <path d="M50 12 L57 35 L85 35 L62 52 L70 82 L50 64 L30 82 L38 52 L15 35 L43 35 Z" fill="url(#assassinCore)" opacity="0.15"/>
+                    <circle cx="50" cy="50" r="14" fill="url(#assassinGrad)" stroke="#5a5040" stroke-width="1.5"/>
+                    <path d="M50 40 L54 47 L62 47 L56 52 L58 60 L50 55 L42 60 L44 52 L38 47 L46 47 Z" fill="#5a5040"/>
+                    <circle cx="50" cy="50" r="3" fill="#f5f0e6"/>
+                </svg>`,
+                fighter: `<svg viewBox="0 0 100 100" class="role-icon">
+                    <defs>
+                        <linearGradient id="fighterGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+                            <stop offset="0%" style="stop-color:#f5f0e6"/>
+                            <stop offset="50%" style="stop-color:#ebe5d8"/>
+                            <stop offset="100%" style="stop-color:#ddd5c5"/>
+                        </linearGradient>
+                        <linearGradient id="fighterCore" x1="0%" y1="0%" x2="100%" y2="100%">
+                            <stop offset="0%" style="stop-color:#d4a574"/>
+                            <stop offset="50%" style="stop-color:#c9976a"/>
+                            <stop offset="100%" style="stop-color:#b8895a"/>
+                        </linearGradient>
+                        <filter id="fighterShadow">
+                            <feDropShadow dx="0" dy="2" stdDeviation="2" flood-color="#000" flood-opacity="0.3"/>
+                        </filter>
+                    </defs>
+                    <path d="M18 23 L36 23 L36 12 L64 12 L64 23 L82 23 L82 47 L70 47 L70 88 L30 88 L30 47 L18 47 Z" fill="url(#fighterGrad)" filter="url(#fighterShadow)"/>
+                    <rect x="38" y="28" width="24" height="40" rx="4" fill="url(#fighterCore)"/>
+                    <rect x="42" y="32" width="16" height="32" rx="2" fill="#f5f0e6" opacity="0.25"/>
+                    <circle cx="50" cy="42" r="7" fill="#f5f0e6" stroke="#b8895a" stroke-width="1"/>
+                    <circle cx="50" cy="42" r="3" fill="url(#fighterCore)"/>
+                </svg>`,
+                mage: `<svg viewBox="0 0 100 100" class="role-icon">
+                    <defs>
+                        <linearGradient id="mageGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+                            <stop offset="0%" style="stop-color:#f5f0e6"/>
+                            <stop offset="50%" style="stop-color#ebe5d8"/>
+                            <stop offset="100%" style="stop-color:#e0d8e8"/>
+                        </linearGradient>
+                        <radialGradient id="mageCore" cx="50%" cy="50%" r="50%">
+                            <stop offset="0%" style="stop-color:#d8c0e0"/>
+                            <stop offset="50%" style="stop-color:#c0a0d0"/>
+                            <stop offset="100%" style="stop-color:#a080b8"/>
+                        </radialGradient>
+                        <filter id="mageGlow">
+                            <feGaussianBlur stdDeviation="2" result="blur"/>
+                            <feMerge><feMergeNode in="blur"/><feMergeNode in="SourceGraphic"/></feMerge>
+                        </filter>
+                    </defs>
+                    <path d="M50 2 L56 24 L78 8 L68 30 L95 36 L68 42 L80 65 L58 48 L50 98 L42 48 L20 65 L32 42 L5 36 L32 30 L22 8 L44 24 Z" fill="url(#mageGrad)" filter="url(#mageGlow)"/>
+                    <circle cx="50" cy="45" r="22" fill="url(#mageCore)"/>
+                    <circle cx="50" cy="45" r="14" fill="#f5f0e6" opacity="0.9"/>
+                    <circle cx="50" cy="45" r="8" fill="url(#mageCore)"/>
+                    <circle cx="50" cy="45" r="4" fill="#f5f0e6"/>
+                    <circle cx="50" cy="45" r="2" fill="#a080b8"/>
+                </svg>`,
+                marksman: `<svg viewBox="0 0 100 100" class="role-icon">
+                    <defs>
+                        <linearGradient id="marksmanGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+                            <stop offset="0%" style="stop-color:#f5f0e6"/>
+                            <stop offset="100%" style="stop-color:#d8e8e0"/>
+                        </linearGradient>
+                        <radialGradient id="marksmanCore" cx="50%" cy="50%" r="50%">
+                            <stop offset="0%" style="stop-color:#a8d0c0"/>
+                            <stop offset="100%" style="stop-color:#7ab8a8"/>
+                        </radialGradient>
+                        <filter id="marksmanShadow">
+                            <feDropShadow dx="0" dy="1" stdDeviation="1" flood-color="#000" flood-opacity="0.2"/>
+                        </filter>
+                    </defs>
+                    <circle cx="50" cy="50" r="46" fill="url(#marksmanGrad)" stroke="#7ab8a8" stroke-width="3" filter="url(#marksmanShadow)"/>
+                    <circle cx="50" cy="50" r="36" fill="none" stroke="#7ab8a8" stroke-width="2" opacity="0.7"/>
+                    <circle cx="50" cy="50" r="26" fill="none" stroke="#7ab8a8" stroke-width="1.5" opacity="0.5"/>
+                    <circle cx="50" cy="50" r="16" fill="none" stroke="#7ab8a8" stroke-width="1" opacity="0.3"/>
+                    <circle cx="50" cy="50" r="14" fill="url(#marksmanCore)"/>
+                    <circle cx="50" cy="50" r="6" fill="#f5f0e6"/>
+                    <circle cx="50" cy="50" r="2" fill="#7ab8a8"/>
+                </svg>`,
+                tank: `<svg viewBox="0 0 100 100" class="role-icon">
+                    <defs>
+                        <linearGradient id="tankGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+                            <stop offset="0%" style="stop-color:#f5f0e6"/>
+                            <stop offset="50%" style="stop-color:#e8e8f0"/>
+                            <stop offset="100%" style="stop-color:#d8e0e8"/>
+                        </linearGradient>
+                        <linearGradient id="tankCore" x1="0%" y1="0%" x2="100%" y2="100%">
+                            <stop offset="0%" style="stop-color:#98b8d8"/>
+                            <stop offset="50%" style="stop-color:#7a9ab8"/>
+                            <stop offset="100%" style="stop-color:#5a7a98"/>
+                        </linearGradient>
+                        <filter id="tankShadow">
+                            <feDropShadow dx="0" dy="2" stdDeviation="2" flood-color="#000" flood-opacity="0.3"/>
+                        </filter>
+                    </defs>
+                    <path d="M50 3 L95 26 L95 74 L50 97 L5 74 L5 26 Z" fill="url(#tankGrad)" stroke="#7a9ab8" stroke-width="3" filter="url(#tankShadow)"/>
+                    <path d="M50 16 L82 34 L82 66 L50 84 L18 66 L18 34 Z" fill="url(#tankCore)"/>
+                    <path d="M50 26 L72 40 L72 60 L50 74 L28 60 L28 40 Z" fill="#f5f0e6" opacity="0.25"/>
+                    <circle cx="50" cy="50" r="16" fill="#f5f0e6" stroke="#5a7a98" stroke-width="1.5"/>
+                    <path d="M50 38 L58 46 L58 54 L50 62 L42 54 L42 46 Z" fill="url(#tankCore)"/>
+                    <circle cx="50" cy="50" r="5" fill="#f5f0e6"/>
+                    <circle cx="50" cy="50" r="2" fill="#5a7a98"/>
+                </svg>`,
+                support: `<svg viewBox="0 0 100 100" class="role-icon">
+                    <defs>
+                        <linearGradient id="supportGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+                            <stop offset="0%" style="stop-color:#f5f0e6"/>
+                            <stop offset="50%" style="stop-color#f0e8d8"/>
+                            <stop offset="100%" style="stop-color:#e8d8c0"/>
+                        </linearGradient>
+                        <radialGradient id="supportCore" cx="50%" cy="50%" r="50%">
+                            <stop offset="0%" style="stop-color:#e0b080"/>
+                            <stop offset="100%" style="stop-color:#c9a87c"/>
+                        </radialGradient>
+                        <filter id="supportGlow">
+                            <feGaussianBlur stdDeviation="2" result="blur"/>
+                            <feMerge><feMergeNode in="blur"/><feMergeNode in="SourceGraphic"/></feMerge>
+                        </filter>
+                    </defs>
+                    <path d="M50 5 C26 5 8 26 8 50 C8 74 50 98 50 98 C50 98 92 74 92 50 C92 26 74 5 50 5 Z" fill="url(#supportGrad)" stroke="#c9a87c" stroke-width="3" filter="url(#supportGlow)"/>
+                    <path d="M50 18 C34 18 22 32 22 50 C22 68 50 86 50 86 C50 86 78 68 78 50 C78 32 66 18 50 18 Z" fill="url(#supportCore)"/>
+                    <path d="M50 30 L56 44 L72 44 L60 54 L64 70 L50 60 L36 70 L40 54 L28 44 L44 44 Z" fill="#f5f0e6"/>
+                    <circle cx="50" cy="50" r="8" fill="#f5f0e6" opacity="0.6"/>
+                    <circle cx="50" cy="50" r="4" fill="#c9a87c"/>
+                </svg>`
+            };
+            return icons[role] || icons.fighter;
+        }
+
+        // 对战模式配置 - 固定5个敌人，大幅优化新手体验
+        const battleConfig = {
+            levels: [
+                { 
+                    name: "第1关 倔强青铜", 
+                    enemyCount: 5,
+                    playerMaxHealth: 1200, // 大幅提升血量
+                    playerBaseDamage: 50, // 提升伤害
+                    pointsPerKill: 80,
+                    healthGainPerKill: 100, // 大幅提升回血
+                    textDifficulty: "easy"
+                },
+                { 
+                    name: "第2关 秩序白银", 
+                    enemyCount: 5,
+                    playerMaxHealth: 1200,
+                    playerBaseDamage: 55,
+                    pointsPerKill: 90,
+                    healthGainPerKill: 80,
+                    textDifficulty: "medium"
+                },
+                { 
+                    name: "第3关 荣耀黄金", 
+                    enemyCount: 5,
+                    playerMaxHealth: 1200,
+                    playerBaseDamage: 60,
+                    pointsPerKill: 100,
+                    healthGainPerKill: 70,
+                    textDifficulty: "medium"
+                },
+                { 
+                    name: "第4关 尊贵铂金", 
+                    enemyCount: 5,
+                    playerMaxHealth: 1200,
+                    playerBaseDamage: 65,
+                    pointsPerKill: 110,
+                    healthGainPerKill: 60,
+                    textDifficulty: "hard"
+                },
+                { 
+                    name: "第5关 永恒钻石", 
+                    enemyCount: 5,
+                    playerMaxHealth: 1200,
+                    playerBaseDamage: 70,
+                    pointsPerKill: 120,
+                    healthGainPerKill: 50,
+                    textDifficulty: "hard"
+                },
+                { 
+                    name: "第6关 至尊星耀", 
+                    enemyCount: 5,
+                    playerMaxHealth: 1200,
+                    playerBaseDamage: 75,
+                    pointsPerKill: 140,
+                    healthGainPerKill: 45,
+                    textDifficulty: "expert"
+                },
+                { 
+                    name: "第7关 最强王者", 
+                    enemyCount: 5,
+                    playerMaxHealth: 1200,
+                    playerBaseDamage: 80,
+                    pointsPerKill: 180,
+                    healthGainPerKill: 40,
+                    textDifficulty: "expert"
+                },
+                { 
+                    name: "第8关 巅峰王者", 
+                    enemyCount: 5,
+                    playerMaxHealth: 1200,
+                    playerBaseDamage: 85,
+                    pointsPerKill: 250,
+                    healthGainPerKill: 35,
+                    textDifficulty: "expert"
+                }
+            ],
+            currentLevel: 0,
+            score: 0,
+            isPlaying: false,
+            enemies: [],
+            lastAttackTime: 0,
+            attackCooldown: 100, // 最小攻击间隔（毫秒）
+            textTemplates: {
+                easy: ["the quick brown fox jumps over the lazy dog", "practice makes perfect", "typing is fun", "learn to type fast", "keyboard skills"],
+                medium: ["The quick brown fox jumps over the lazy dog.", "Practice makes perfect in typing skills.", "Learning to type fast requires consistent practice."],
+                hard: ["The Quick Brown Fox Jumps Over The Lazy Dog! 1234567890", "Practice Makes Perfect In Typing Skills! @#$%^&*()"],
+                expert: ["The Quick Brown Fox Jumps Over The Lazy Dog! 1234567890 !@#$%^&*()", "ABCDEFGHIJKLMNOPQRSTUVWXYZ abcdefghijklmnopqrstuvwxyz 0123456789"]
+            }
+        };
+
+        // 游戏状态
+        let gameState = {
+            playerHealth: 400,
+            ...battleConfig
+        };
+
+        // DOM元素
+        const enemyZone = document.getElementById('enemyZone');
+        const playerHealthFill = document.getElementById('playerHealthFill');
+        const playerHealthText = document.getElementById('playerHealthText');
+        const playerHealthFillTop = document.getElementById('playerHealthFillTop');
+        const playerHealthTextTop = document.getElementById('playerHealthTextTop');
+        const currentLevelEl = document.getElementById('currentLevel');
+        const scoreEl = document.getElementById('score');
+        const playerInput = document.getElementById('playerInput');
+        const fullscreenBtn = document.getElementById('fullscreenBtn');
+        const effectContainer = document.getElementById('effectContainer');
+        let backgroundParticles;
+
+        // 全屏功能
+        function toggleFullscreen() {
+            if (!document.fullscreenElement) {
+                document.documentElement.requestFullscreen().catch(err => {
+                    console.log(`Error attempting to enable full-screen mode: ${err.message}`);
+                });
+                if (fullscreenBtn) {
+                    fullscreenBtn.textContent = '⛶ 退出全屏';
+                }
+            } else {
+                if (document.exitFullscreen) {
+                    document.exitFullscreen();
+                }
+                if (fullscreenBtn) {
+                    fullscreenBtn.textContent = '⛶ 全屏';
+                }
+            }
+        }
+
+        // ========== 全局场景氛围特效系统 ==========
+        const weatherEffects = {
+            snow: {
+                name: '下雪',
+                duration: 60000
+            },
+            rain: {
+                name: '下雨',
+                duration: 60000
+            },
+            thunder: {
+                name: '打雷',
+                duration: 60000
+            },
+            meteor: {
+                name: '流星',
+                duration: 60000
+            },
+            tornado: {
+                name: '龙卷风',
+                duration: 60000
+            },
+            firefly: {
+                name: '萤火虫',
+                duration: 60000
+            },
+            sakura: {
+                name: '樱花飘落',
+                duration: 60000
+            },
+            aurora: {
+                name: '极光',
+                duration: 60000
+            }
+        };
+
+        let currentWeatherEffect = null;
+        let weatherEffectTimeout = null;
+        let weatherAnimationId = null;
+        let weatherEffectInterval = null;
+
+        // 创建天气特效容器
+        function createWeatherContainer() {
+            let container = document.getElementById('weatherContainer');
+            if (!container) {
+                container = document.createElement('div');
+                container.id = 'weatherContainer';
+                container.style.cssText = `
+                    position: fixed;
+                    top: 0;
+                    left: 0;
+                    width: 100%;
+                    height: 100%;
+                    pointer-events: none;
+                    z-index: 5;
+                    overflow: hidden;
+                `;
+                document.body.appendChild(container);
+            }
+            return container;
+        }
+
+        // 随机触发天气特效 - 随机间隔切换
+        function startRandomWeatherEffects() {
+            const effectTypes = Object.keys(weatherEffects);
+            
+            function triggerRandomEffect() {
+                // 先停止当前特效
+                stopWeatherEffect();
+                
+                // 随机选择1-2个特效同时出现
+                const effectCount = Math.random() < 0.3 ? 2 : 1;
+                const selectedEffects = [];
+                
+                while (selectedEffects.length < effectCount && selectedEffects.length < effectTypes.length) {
+                    const randomEffect = effectTypes[Math.floor(Math.random() * effectTypes.length)];
+                    if (!selectedEffects.includes(randomEffect)) {
+                        selectedEffects.push(randomEffect);
+                    }
+                }
+                
+                // 启动选中的特效
+                selectedEffects.forEach(effectType => {
+                    startWeatherEffect(effectType);
+                });
+                
+                // 每30秒切换一次特效
+                weatherEffectTimeout = setTimeout(triggerRandomEffect, 30000);
+            }
+            
+            // 初始延迟 2-5秒后开始
+            const initialDelay = 2000 + Math.random() * 3000;
+            weatherEffectTimeout = setTimeout(triggerRandomEffect, initialDelay);
+        }
+
+        // 启动天气特效
+        function startWeatherEffect(effectType) {
+            const container = createWeatherContainer();
+            container.innerHTML = '';
+            currentWeatherEffect = effectType;
+            const effect = weatherEffects[effectType];
+            
+            switch(effectType) {
+                case 'snow':
+                    startSnowEffect(container, effect);
+                    break;
+                case 'rain':
+                    startRainEffect(container, effect);
+                    break;
+                case 'thunder':
+                    startThunderEffect(container, effect);
+                    break;
+                case 'meteor':
+                    startMeteorEffect(container, effect);
+                    break;
+                case 'tornado':
+                    startTornadoEffect(container, effect);
+                    break;
+                case 'firefly':
+                    startFireflyEffect(container, effect);
+                    break;
+                case 'sakura':
+                    startSakuraEffect(container, effect);
+                    break;
+                case 'aurora':
+                    startAuroraEffect(container, effect);
+                    break;
+            }
+        }
+
+        // 停止天气特效
+        function stopWeatherEffect() {
+            if (weatherEffectTimeout) {
+                clearTimeout(weatherEffectTimeout);
+                weatherEffectTimeout = null;
+            }
+            if (weatherAnimationId) {
+                cancelAnimationFrame(weatherAnimationId);
+                weatherAnimationId = null;
+            }
+            if (weatherEffectInterval) {
+                clearInterval(weatherEffectInterval);
+                weatherEffectInterval = null;
+            }
+            const container = document.getElementById('weatherContainer');
+            if (container) {
+                container.innerHTML = '';
+            }
+            currentWeatherEffect = null;
+        }
+
+        // 下雪效果 - 多样化轨迹
+        function startSnowEffect(container, effect) {
+            const snowflakes = [];
+            const snowCount = 80 + Math.floor(Math.random() * 40);
+            
+            for (let i = 0; i < snowCount; i++) {
+                const flake = document.createElement('div');
+                const size = 2 + Math.random() * 10;
+                const shape = Math.random();
+                
+                // 随机形状
+                if (shape < 0.3) {
+                    // 圆形雪花
+                    flake.style.cssText = `
+                        position: absolute;
+                        width: ${size}px;
+                        height: ${size}px;
+                        background: radial-gradient(circle, #fff 0%, rgba(255,255,255,0.6) 50%, transparent 100%);
+                        border-radius: 50%;
+                        left: ${Math.random() * 100}%;
+                        top: -20px;
+                        opacity: ${0.3 + Math.random() * 0.7};
+                        filter: blur(${Math.random() * 2}px);
+                    `;
+                } else if (shape < 0.6) {
+                    // 星形雪花
+                    flake.style.cssText = `
+                        position: absolute;
+                        width: ${size}px;
+                        height: ${size}px;
+                        background: #fff;
+                        clip-path: polygon(50% 0%, 61% 35%, 98% 35%, 68% 57%, 79% 91%, 50% 70%, 21% 91%, 32% 57%, 2% 35%, 39% 35%);
+                        left: ${Math.random() * 100}%;
+                        top: -20px;
+                        opacity: ${0.3 + Math.random() * 0.7};
+                    `;
+                } else {
+                    // 点状雪花
+                    flake.style.cssText = `
+                        position: absolute;
+                        width: ${size * 0.5}px;
+                        height: ${size * 0.5}px;
+                        background: #fff;
+                        border-radius: 50%;
+                        left: ${Math.random() * 100}%;
+                        top: -20px;
+                        opacity: ${0.5 + Math.random() * 0.5};
+                        box-shadow: 0 0 ${size}px #fff;
+                    `;
+                }
+                
+                container.appendChild(flake);
+                snowflakes.push({
+                    el: flake,
+                    x: parseFloat(flake.style.left),
+                    y: -20,
+                    speed: 0.5 + Math.random() * 2.5,
+                    wobble: Math.random() * Math.PI * 2,
+                    wobbleSpeed: 0.01 + Math.random() * 0.04,
+                    wobbleAmount: 0.2 + Math.random() * 1,
+                    rotation: Math.random() * 360,
+                    rotationSpeed: (Math.random() - 0.5) * 2
+                });
+            }
+            
+            function animate() {
+                snowflakes.forEach(flake => {
+                    flake.y += flake.speed;
+                    flake.wobble += flake.wobbleSpeed;
+                    flake.x += Math.sin(flake.wobble) * flake.wobbleAmount;
+                    flake.rotation += flake.rotationSpeed;
+                    
+                    if (flake.y > window.innerHeight + 20) {
+                        flake.y = -20;
+                        flake.x = Math.random() * 100;
+                        flake.speed = 0.5 + Math.random() * 2.5;
+                    }
+                    
+                    flake.el.style.top = flake.y + 'px';
+                    flake.el.style.left = flake.x + '%';
+                    if (flake.rotationSpeed !== 0) {
+                        flake.el.style.transform = `rotate(${flake.rotation}deg)`;
+                    }
+                });
+                
+                if (currentWeatherEffect === 'snow') {
+                    weatherAnimationId = requestAnimationFrame(animate);
+                }
+            }
+            animate();
+        }
+
+        // 下雨效果 - 多样化轨迹
+        function startRainEffect(container, effect) {
+            const raindrops = [];
+            const rainCount = 100 + Math.floor(Math.random() * 80);
+            
+            for (let i = 0; i < rainCount; i++) {
+                const drop = document.createElement('div');
+                const length = 10 + Math.random() * 25;
+                const width = 1 + Math.random() * 2;
+                const angle = -5 + Math.random() * 10;
+                
+                drop.style.cssText = `
+                    position: absolute;
+                    width: ${width}px;
+                    height: ${length}px;
+                    background: linear-gradient(to bottom, 
+                        transparent, 
+                        rgba(${100 + Math.floor(Math.random() * 50)}, ${140 + Math.floor(Math.random() * 40)}, ${180 + Math.floor(Math.random() * 40)}, ${0.3 + Math.random() * 0.4}),
+                        rgba(${100 + Math.floor(Math.random() * 50)}, ${140 + Math.floor(Math.random() * 40)}, ${180 + Math.floor(Math.random() * 40)}, 0.2)
+                    );
+                    left: ${Math.random() * 100}%;
+                    top: -${length}px;
+                    border-radius: 0 0 ${width}px ${width}px;
+                    transform: rotate(${angle}deg);
+                `;
+                container.appendChild(drop);
+                raindrops.push({
+                    el: drop,
+                    x: parseFloat(drop.style.left),
+                    y: -length,
+                    speed: 6 + Math.random() * 10,
+                    angle: angle,
+                    length: length
+                });
+            }
+            
+            function animate() {
+                raindrops.forEach(drop => {
+                    drop.y += drop.speed;
+                    drop.x += Math.sin(drop.angle * Math.PI / 180) * 0.3;
+                    
+                    if (drop.y > window.innerHeight + drop.length) {
+                        drop.y = -drop.length;
+                        drop.x = Math.random() * 100;
+                        drop.speed = 6 + Math.random() * 10;
+                    }
+                    
+                    drop.el.style.top = drop.y + 'px';
+                    drop.el.style.left = drop.x + '%';
+                });
+                
+                if (currentWeatherEffect === 'rain') {
+                    weatherAnimationId = requestAnimationFrame(animate);
+                }
+            }
+            animate();
+        }
+
+        // 打雷效果 - 不规则闪电爆炸细线条
+        function startThunderEffect(container, effect) {
+            let flashCount = 0;
+            const maxFlashes = 1 + Math.floor(Math.random() * 2);
+            
+            function createLightningBranch(x, y, angle, length, depth) {
+                if (depth > 4 || length < 5) return [];
+                
+                const branches = [];
+                let currentX = x;
+                let currentY = y;
+                const points = [{x, y}];
+                const segments = 3 + Math.floor(Math.random() * 4);
+                const segmentLength = length / segments;
+                
+                for (let i = 0; i < segments; i++) {
+                    const nextAngle = angle + (Math.random() - 0.5) * 90;
+                    currentX += Math.cos(nextAngle * Math.PI / 180) * segmentLength;
+                    currentY += Math.sin(nextAngle * Math.PI / 180) * segmentLength;
+                    points.push({x: currentX, y: currentY});
+                    
+                    // 随机分叉
+                    if (Math.random() < 0.35 && depth < 3) {
+                        const branchAngle = nextAngle + (Math.random() - 0.5) * 120;
+                        const branchLength = length * (0.3 + Math.random() * 0.4);
+                        const subBranches = createLightningBranch(currentX, currentY, branchAngle, branchLength, depth + 1);
+                        branches.push(...subBranches);
+                    }
+                }
+                
+                branches.unshift({points, depth});
+                return branches;
+            }
+            
+            function flash() {
+                if (flashCount >= maxFlashes || currentWeatherEffect !== 'thunder') return;
+                
+                // 随机起点位置
+                const startX = Math.random() * 100;
+                const startY = 0;
+                const mainAngle = 60 + Math.random() * 60;
+                const mainLength = 80 + Math.random() * 20;
+                
+                const allBranches = createLightningBranch(startX, startY, mainAngle, mainLength, 0);
+                
+                // 创建SVG
+                const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+                svg.setAttribute('viewBox', '0 0 100 100');
+                svg.setAttribute('preserveAspectRatio', 'none');
+                svg.style.cssText = `
+                    position: absolute;
+                    top: 0;
+                    left: 0;
+                    width: 100%;
+                    height: 100%;
+                    opacity: 0;
+                    pointer-events: none;
+                `;
+                
+                // 绘制所有分支 - 更细的暗色线条
+                allBranches.forEach(branch => {
+                    const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+                    const d = branch.points.map((p, i) => `${i === 0 ? 'M' : 'L'} ${p.x} ${p.y}`).join(' ');
+                    path.setAttribute('d', d);
+                    path.setAttribute('fill', 'none');
+                    path.setAttribute('stroke', 'rgba(160, 160, 150, 0.4)');
+                    path.setAttribute('stroke-width', Math.max(0.08, 0.2 - branch.depth * 0.03));
+                    path.setAttribute('stroke-linecap', 'round');
+                    path.setAttribute('stroke-linejoin', 'round');
+                    svg.appendChild(path);
+                });
+                
+                container.appendChild(svg);
+                
+                // 闪光背景 - 极低亮度
+                const flashOverlay = document.createElement('div');
+                flashOverlay.style.cssText = `
+                    position: absolute;
+                    top: 0;
+                    left: 0;
+                    width: 100%;
+                    height: 100%;
+                    background: rgba(255, 255, 255, 0.04);
+                    opacity: 0;
+                    pointer-events: none;
+                `;
+                container.appendChild(flashOverlay);
+                
+                // 闪烁动画 - 极低亮度
+                const flashSequence = [
+                    { delay: 10, svgOpacity: 0.5, bgOpacity: 0.3 },
+                    { delay: 60, svgOpacity: 0.15, bgOpacity: 0.08 },
+                    { delay: 90, svgOpacity: 0.4, bgOpacity: 0.2 },
+                    { delay: 140, svgOpacity: 0, bgOpacity: 0 },
+                    { delay: 180, svgOpacity: 0.3, bgOpacity: 0.1 },
+                    { delay: 220, svgOpacity: 0, bgOpacity: 0 }
+                ];
+                
+                flashSequence.forEach(f => {
+                    setTimeout(() => {
+                        svg.style.opacity = f.svgOpacity;
+                        flashOverlay.style.opacity = f.bgOpacity;
+                    }, f.delay);
+                });
+                
+                setTimeout(() => {
+                    svg.remove();
+                    flashOverlay.remove();
+                }, 350);
+                
+                flashCount++;
+                
+                if (flashCount < maxFlashes) {
+                    setTimeout(flash, 1200 + Math.random() * 2500);
+                }
+            }
+            
+            flash();
+        }
+
+        // 流星效果 - 多样化轨迹
+        function startMeteorEffect(container, effect) {
+            const meteors = [];
+            
+            function createMeteor() {
+                if (currentWeatherEffect !== 'meteor') return;
+                
+                const meteor = document.createElement('div');
+                const startX = Math.random() < 0.5 ? -50 : Math.random() * window.innerWidth;
+                const startY = Math.random() < 0.5 ? -50 : Math.random() * window.innerHeight * 0.3;
+                const angle = 20 + Math.random() * 50;
+                const size = 3 + Math.random() * 4;
+                const colors = [
+                    { core: '#fff', tail: 'rgba(255, 200, 100, 0.8)' },
+                    { core: '#fff', tail: 'rgba(100, 200, 255, 0.8)' },
+                    { core: '#fff', tail: 'rgba(255, 100, 150, 0.8)' },
+                    { core: '#fff', tail: 'rgba(150, 255, 100, 0.8)' }
+                ];
+                const color = colors[Math.floor(Math.random() * colors.length)];
+                
+                meteor.style.cssText = `
+                    position: absolute;
+                    width: ${size}px;
+                    height: ${size}px;
+                    background: ${color.core};
+                    border-radius: 50%;
+                    left: ${startX}px;
+                    top: ${startY}px;
+                    box-shadow: 0 0 ${size * 3}px ${color.core}, 0 0 ${size * 6}px ${color.tail};
+                `;
+                
+                const tailLength = 60 + Math.random() * 80;
+                const tail = document.createElement('div');
+                tail.style.cssText = `
+                    position: absolute;
+                    width: ${tailLength}px;
+                    height: ${size * 0.6}px;
+                    background: linear-gradient(to left, ${color.tail}, transparent);
+                    transform-origin: right center;
+                    right: ${size / 2}px;
+                    top: ${size * 0.2}px;
+                    border-radius: ${size}px;
+                `;
+                meteor.appendChild(tail);
+                container.appendChild(meteor);
+                
+                const meteorObj = {
+                    el: meteor,
+                    x: startX,
+                    y: startY,
+                    speed: 10 + Math.random() * 15,
+                    angle: angle,
+                    wobble: 0,
+                    wobbleSpeed: 0.05 + Math.random() * 0.1
+                };
+                meteors.push(meteorObj);
+                
+                if (meteors.length > 8) {
+                    meteors.shift().el.remove();
+                }
+            }
+            
+            function animate() {
+                meteors.forEach((m, index) => {
+                    m.wobble += m.wobbleSpeed;
+                    const wobbleOffset = Math.sin(m.wobble) * 1;
+                    
+                    m.x += Math.cos(m.angle * Math.PI / 180) * m.speed + wobbleOffset * 0.3;
+                    m.y += Math.sin(m.angle * Math.PI / 180) * m.speed;
+                    
+                    m.el.style.left = m.x + 'px';
+                    m.el.style.top = m.y + 'px';
+                    
+                    if (m.y > window.innerHeight + 50 || m.x > window.innerWidth + 50 || m.x < -100) {
+                        m.el.remove();
+                        meteors.splice(index, 1);
+                    }
+                });
+                
+                if (currentWeatherEffect === 'meteor') {
+                    weatherAnimationId = requestAnimationFrame(animate);
+                }
+            }
+            
+            weatherEffectInterval = setInterval(() => {
+                if (currentWeatherEffect !== 'meteor') return;
+                const count = Math.random() < 0.3 ? 2 : 1;
+                for (let i = 0; i < count; i++) {
+                    setTimeout(() => createMeteor(), i * 200);
+                }
+            }, 500 + Math.random() * 1000);
+            
+            animate();
+        }
+
+        // 龙卷风效果 - 随机位置
+        function startTornadoEffect(container, effect) {
+            const particles = [];
+            const centerX = 100 + Math.random() * (window.innerWidth - 200);
+            const centerY = window.innerHeight + 100;
+            const direction = Math.random() < 0.5 ? 1 : -1;
+            
+            for (let i = 0; i < 80; i++) {
+                const particle = document.createElement('div');
+                const size = 2 + Math.random() * 8;
+                const colors = [
+                    `rgba(180, 160, 140, ${0.3 + Math.random() * 0.4})`,
+                    `rgba(200, 180, 160, ${0.3 + Math.random() * 0.4})`,
+                    `rgba(160, 140, 120, ${0.3 + Math.random() * 0.4})`
+                ];
+                
+                particle.style.cssText = `
+                    position: absolute;
+                    width: ${size}px;
+                    height: ${size}px;
+                    background: ${colors[Math.floor(Math.random() * colors.length)]};
+                    border-radius: ${Math.random() < 0.5 ? '50%' : '2px'};
+                    left: ${centerX}px;
+                    top: ${centerY}px;
+                `;
+                container.appendChild(particle);
+                particles.push({
+                    el: particle,
+                    angle: Math.random() * Math.PI * 2,
+                    radius: 20 + Math.random() * 60,
+                    speed: 0.03 + Math.random() * 0.05,
+                    y: centerY,
+                    riseSpeed: 1.5 + Math.random() * 3,
+                    wobble: Math.random() * Math.PI * 2,
+                    wobbleSpeed: 0.02 + Math.random() * 0.03
+                });
+            }
+            
+            function animate() {
+                let currentCenterX = centerX;
+                
+                particles.forEach(p => {
+                    p.angle += p.speed * direction;
+                    p.y -= p.riseSpeed;
+                    p.radius += 0.3 + Math.random() * 0.2;
+                    p.wobble += p.wobbleSpeed;
+                    
+                    const wobbleOffset = Math.sin(p.wobble) * 10;
+                    const x = currentCenterX + Math.cos(p.angle) * p.radius + wobbleOffset;
+                    
+                    p.el.style.left = x + 'px';
+                    p.el.style.top = p.y + 'px';
+                    p.el.style.opacity = Math.max(0, 1 - (centerY - p.y) / (centerY + 100));
+                    
+                    if (p.y < -50) {
+                        p.y = centerY;
+                        p.radius = 20 + Math.random() * 60;
+                        p.angle = Math.random() * Math.PI * 2;
+                        p.riseSpeed = 1.5 + Math.random() * 3;
+                    }
+                });
+                
+                if (currentWeatherEffect === 'tornado') {
+                    weatherAnimationId = requestAnimationFrame(animate);
+                }
+            }
+            animate();
+        }
+
+        // 萤火虫效果 - 随机位置和轨迹
+        function startFireflyEffect(container, effect) {
+            const fireflies = [];
+            const fireflyCount = 30 + Math.floor(Math.random() * 30);
+            
+            for (let i = 0; i < fireflyCount; i++) {
+                const firefly = document.createElement('div');
+                const size = 3 + Math.random() * 5;
+                const startX = Math.random() * 100;
+                const startY = Math.random() * 100;
+                const colors = [
+                    { core: 'rgba(255, 230, 100, 0.9)', glow: 'rgba(255, 230, 100, 0.6)' },
+                    { core: 'rgba(200, 255, 150, 0.9)', glow: 'rgba(200, 255, 150, 0.6)' },
+                    { core: 'rgba(255, 200, 100, 0.9)', glow: 'rgba(255, 200, 100, 0.6)' },
+                    { core: 'rgba(150, 220, 255, 0.9)', glow: 'rgba(150, 220, 255, 0.6)' }
+                ];
+                const color = colors[Math.floor(Math.random() * colors.length)];
+                
+                firefly.style.cssText = `
+                    position: absolute;
+                    width: ${size}px;
+                    height: ${size}px;
+                    background: radial-gradient(circle, ${color.core}, ${color.glow}, transparent);
+                    border-radius: 50%;
+                    left: ${startX}%;
+                    top: ${startY}%;
+                    box-shadow: 0 0 ${size * 2}px ${color.glow}, 0 0 ${size * 4}px ${color.glow};
+                `;
+                container.appendChild(firefly);
+                fireflies.push({
+                    el: firefly,
+                    x: startX,
+                    y: startY,
+                    vx: (Math.random() - 0.5) * 0.3,
+                    vy: (Math.random() - 0.5) * 0.3,
+                    phase: Math.random() * Math.PI * 2,
+                    glowSpeed: 0.02 + Math.random() * 0.03,
+                    targetX: Math.random() * 100,
+                    targetY: Math.random() * 100,
+                    changeTimer: Math.random() * 200
+                });
+            }
+            
+            function animate() {
+                fireflies.forEach(f => {
+                    f.changeTimer--;
+                    if (f.changeTimer <= 0) {
+                        f.targetX = Math.random() * 100;
+                        f.targetY = Math.random() * 100;
+                        f.changeTimer = 100 + Math.random() * 200;
+                    }
+                    
+                    const dx = f.targetX - f.x;
+                    const dy = f.targetY - f.y;
+                    const dist = Math.sqrt(dx * dx + dy * dy);
+                    
+                    if (dist > 1) {
+                        f.vx += (dx / dist) * 0.01;
+                        f.vy += (dy / dist) * 0.01;
+                    }
+                    
+                    f.vx *= 0.99;
+                    f.vy *= 0.99;
+                    
+                    f.x += f.vx;
+                    f.y += f.vy;
+                    f.phase += f.glowSpeed;
+                    
+                    f.el.style.left = f.x + '%';
+                    f.el.style.top = f.y + '%';
+                    f.el.style.opacity = 0.3 + Math.sin(f.phase) * 0.5 + 0.2;
+                    f.el.style.transform = `scale(${0.8 + Math.sin(f.phase) * 0.3})`;
+                });
+                
+                if (currentWeatherEffect === 'firefly') {
+                    weatherAnimationId = requestAnimationFrame(animate);
+                }
+            }
+            animate();
+        }
+
+        // 樱花飘落效果
+        function startSakuraEffect(container, effect) {
+            const petals = [];
+            for (let i = 0; i < 60; i++) {
+                const petal = document.createElement('div');
+                const size = 8 + Math.random() * 8;
+                const rotation = Math.random() * 360;
+                petal.style.cssText = `
+                    position: absolute;
+                    width: ${size}px;
+                    height: ${size * 0.7}px;
+                    background: linear-gradient(135deg, #ffb7c5 0%, #ff9eb5 50%, #ffb7c5 100%);
+                    border-radius: 50% 0 50% 50%;
+                    left: ${Math.random() * 100}%;
+                    top: -20px;
+                    transform: rotate(${rotation}deg);
+                    opacity: ${0.6 + Math.random() * 0.4};
+                `;
+                container.appendChild(petal);
+                petals.push({
+                    el: petal,
+                    x: parseFloat(petal.style.left),
+                    y: -20,
+                    rotation: rotation,
+                    speed: 1 + Math.random() * 1.5,
+                    rotationSpeed: (Math.random() - 0.5) * 3,
+                    swayPhase: Math.random() * Math.PI * 2,
+                    swaySpeed: 0.02 + Math.random() * 0.02
+                });
+            }
+            
+            function animate() {
+                petals.forEach(p => {
+                    p.y += p.speed;
+                    p.rotation += p.rotationSpeed;
+                    p.swayPhase += p.swaySpeed;
+                    p.x += Math.sin(p.swayPhase) * 0.3;
+                    
+                    if (p.y > window.innerHeight) {
+                        p.y = -20;
+                        p.x = Math.random() * 100;
+                    }
+                    
+                    p.el.style.top = p.y + 'px';
+                    p.el.style.left = p.x + '%';
+                    p.el.style.transform = `rotate(${p.rotation}deg)`;
+                });
+                
+                if (currentWeatherEffect === 'sakura') {
+                    weatherAnimationId = requestAnimationFrame(animate);
+                }
+            }
+            animate();
+        }
+
+        // 极光效果
+        function startAuroraEffect(container, effect) {
+            const waves = [];
+            for (let i = 0; i < 5; i++) {
+                const wave = document.createElement('div');
+                wave.style.cssText = `
+                    position: absolute;
+                    top: ${10 + i * 15}%;
+                    left: 0;
+                    width: 100%;
+                    height: 80px;
+                    background: linear-gradient(90deg, 
+                        transparent,
+                        rgba(100, 255, 150, ${0.1 + i * 0.05}),
+                        rgba(50, 200, 255, ${0.1 + i * 0.05}),
+                        rgba(150, 100, 255, ${0.1 + i * 0.05}),
+                        transparent
+                    );
+                    filter: blur(20px);
+                    opacity: 0.6;
+                `;
+                container.appendChild(wave);
+                waves.push({
+                    el: wave,
+                    phase: i * 0.5,
+                    speed: 0.01 + i * 0.005
+                });
+            }
+            
+            function animate() {
+                waves.forEach((w, i) => {
+                    w.phase += w.speed;
+                    const offset = Math.sin(w.phase) * 30;
+                    const scaleY = 1 + Math.sin(w.phase * 0.5) * 0.3;
+                    w.el.style.transform = `translateY(${offset}px) scaleY(${scaleY})`;
+                    w.el.style.opacity = 0.4 + Math.sin(w.phase * 0.3) * 0.3;
+                });
+                
+                if (currentWeatherEffect === 'aurora') {
+                    weatherAnimationId = requestAnimationFrame(animate);
+                }
+            }
+            animate();
+        }
+
+        // 初始化游戏
+        function initGame() {
+            // 初始化粒子系统
+            if (!backgroundParticles) {
+                backgroundParticles = initParticles('backgroundParticles');
+            }
+            
+            // 启动天气特效系统
+            startRandomWeatherEffects();
+            
+            gameState = {
+                ...battleConfig,
+                playerHealth: battleConfig.levels[0].playerMaxHealth,
+                currentLevel: 0,
+                score: 0,
+                isPlaying: true,
+                enemies: [],
+                battleStarted: false, // 战斗未开始
+                gameStartTime: null,  // 等待玩家输入才开始计时
+                totalGameTime: 0,
+                enemyAITimer: null, // 敌人AI定时器
+                comboCount: 0,
+                lastHitTime: 0
+            };
+            
+            updateUI();
+            createEnemies();
+            startBackgroundEffects();
+            
+            // 清空输入框
+            if (playerInput) {
+                playerInput.value = '';
+                playerInput.focus();
+            }
+            
+            // 确保敌人AI不自动启动
+            if (gameState.enemyAITimer) {
+                clearInterval(gameState.enemyAITimer);
+                gameState.enemyAITimer = null;
+            }
+        }
+
+        // 创建背景特效
+        function startBackgroundEffects() {
+            setInterval(() => {
+                if (gameState.isPlaying) {
+                    const x = Math.random() * window.innerWidth;
+                    const y = Math.random() * window.innerHeight * 0.6; // 只在上半部分
+                    if (backgroundParticles) {
+                        backgroundParticles.addParticle(x, y, {
+                            color: '#ffd700',
+                            size: Math.random() * 2 + 1,
+                            speedX: (Math.random() - 0.5) * 0.5,
+                            speedY: (Math.random() - 0.5) * 0.5,
+                            decay: 0.005
+                        });
+                    }
+                }
+            }, 300);
+        }
+
+        // 生成随机小写字母
+        function generateRandomLetter() {
+            const chars = 'abcdefghijklmnopqrstuvwxyz';
+            return chars.charAt(Math.floor(Math.random() * chars.length));
+        }
+
+        // 更新敌人目标字母
+        function updateEnemyTargetLetters() {
+            gameState.enemies.forEach(enemy => {
+                if (enemy.currentHealth > 0) {
+                    enemy.targetLetter = generateRandomLetter();
+                    const templateEl = enemy.element.querySelector('.enemy-template-letter');
+                    if (templateEl) {
+                        templateEl.textContent = enemy.targetLetter;
+                    }
+                }
+            });
+        }
+
+        // 创建5个敌方英雄
+        function createEnemies() {
+            enemyZone.innerHTML = '';
+            gameState.enemies = [];
+            
+            // 随机选择5个英雄，确保相同职业不超过2个
+            const availableHeroes = [...heroes];
+            const selectedHeroes = [];
+            const roleCount = {};
+            
+            while (selectedHeroes.length < 5 && availableHeroes.length > 0) {
+                const randomIndex = Math.floor(Math.random() * availableHeroes.length);
+                const hero = availableHeroes[randomIndex];
+                
+                // 检查该职业是否已经有2个英雄
+                if (!roleCount[hero.role] || roleCount[hero.role] < 2) {
+                    selectedHeroes.push(hero);
+                    roleCount[hero.role] = (roleCount[hero.role] || 0) + 1;
+                    availableHeroes.splice(randomIndex, 1);
+                } else {
+                    // 如果该职业已有2个，从可用列表中移除
+                    availableHeroes.splice(randomIndex, 1);
+                }
+            }
+            
+            // 如果英雄不足5个（极端情况），补充其他英雄
+            if (selectedHeroes.length < 5) {
+                const remainingHeroes = [...heroes].filter(h => !selectedHeroes.includes(h));
+                while (selectedHeroes.length < 5 && remainingHeroes.length > 0) {
+                    const randomIndex = Math.floor(Math.random() * remainingHeroes.length);
+                    selectedHeroes.push(remainingHeroes.splice(randomIndex, 1)[0]);
+                }
+            }
+            
+            // 创建敌人元素
+            selectedHeroes.forEach((hero, index) => {
+                // 根据英雄类型设置血量
+                let baseHealth = 0;
+                switch(hero.role) {
+                    case "tank":
+                        baseHealth = 250;
+                        break;
+                    case "fighter":
+                        baseHealth = 200;
+                        break;
+                    case "assassin":
+                    case "marksman":
+                        baseHealth = 150;
+                        break;
+                    case "mage":
+                        baseHealth = 180;
+                        break;
+                    case "support":
+                        baseHealth = 170;
+                        break;
+                    default:
+                        baseHealth = 200;
+                }
+                
+                // 根据关卡调整血量
+                const healthMultiplier = 1 + (gameState.currentLevel * 0.2);
+                const maxHealth = Math.floor(baseHealth * healthMultiplier);
+                
+                // 生成随机目标字母
+                const targetLetter = generateRandomLetter();
+                
+                const enemy = {
+                    id: index,
+                    name: hero.name,
+                    role: hero.role,
+                    attack: hero.attack,
+                    defense: hero.defense,
+                    maxHealth: maxHealth,
+                    currentHealth: maxHealth,
+                    targetLetter: targetLetter,
+                    element: null,
+                    lastAttackTime: 0,
+                    attackInterval: 3000 + Math.random() * 2000
+                };
+                
+                const enemyEl = document.createElement('div');
+                enemyEl.className = 'enemy-hero';
+                enemyEl.innerHTML = `
+                    <div class="enemy-health-display">
+                        <div class="enemy-health-text">${enemy.currentHealth}/${enemy.maxHealth}</div>
+                        <div class="enemy-health-bar">
+                            <div class="enemy-health-fill" style="width: 100%;"></div>
+                        </div>
+                    </div>
+                    <div class="enemy-info-section">
+                        <div class="enemy-avatar-row">
+                            <div class="enemy-avatar" style="background: ${getRoleGradient(hero.role)}; border-color: ${hero.color};">
+                                ${getRoleIcon(hero.role)}
+                            </div>
+                            <div class="enemy-role-tag">
+                                ${getRoleName(hero.role)}
+                            </div>
+                        </div>
+                        <div class="enemy-name">${hero.name}</div>
+                    </div>
+                    <div class="enemy-template-container">
+                        <div class="enemy-template-letter">${targetLetter}</div>
+                    </div>
+                `;
+                
+                enemy.element = enemyEl;
+                gameState.enemies.push(enemy);
+                enemyZone.appendChild(enemyEl);
+            });
+            
+            // 注意：不在这里启动敌人AI，等待玩家输入第一个字母
+        }
+
+        // 敌人AI循环 - 王者荣耀风格攻击系统
+        function startEnemyAI() {
+            console.log('启动敌人AI...');
+            if (gameState.enemyAITimer) {
+                clearInterval(gameState.enemyAITimer);
+            }
+            
+            // 根据英雄定位设置攻击参数
+            gameState.enemies.forEach(enemy => {
+                switch(enemy.role) {
+                    case "assassin":
+                        // 刺客：高伤害，快速攻击，但血量低
+                        enemy.attackDamage = Math.floor(enemy.attack * 0.5);
+                        enemy.attackInterval = 1200 + Math.random() * 800; // 1.2-2秒
+                        enemy.burstChance = 0.15; // 15%暴击几率
+                        break;
+                    case "marksman":
+                        // 射手：高伤害，中等攻击速度
+                        enemy.attackDamage = Math.floor(enemy.attack * 0.45);
+                        enemy.attackInterval = 1500 + Math.random() * 1000; // 1.5-2.5秒
+                        enemy.burstChance = 0.1;
+                        break;
+                    case "mage":
+                        // 法师：中等伤害，慢攻击，有技能伤害
+                        enemy.attackDamage = Math.floor(enemy.attack * 0.4);
+                        enemy.attackInterval = 2000 + Math.random() * 1000; // 2-3秒
+                        enemy.burstChance = 0.2; // 技能暴击
+                        break;
+                    case "fighter":
+                        // 战士：平衡型
+                        enemy.attackDamage = Math.floor(enemy.attack * 0.35);
+                        enemy.attackInterval = 1500 + Math.random() * 1000; // 1.5-2.5秒
+                        enemy.burstChance = 0.1;
+                        break;
+                    case "tank":
+                        // 坦克：低伤害，慢攻击，但持续输出
+                        enemy.attackDamage = Math.floor(enemy.attack * 0.25);
+                        enemy.attackInterval = 2500 + Math.random() * 1500; // 2.5-4秒
+                        enemy.burstChance = 0.05;
+                        break;
+                    default:
+                        enemy.attackDamage = Math.floor(enemy.attack * 0.3);
+                        enemy.attackInterval = 2000 + Math.random() * 1000;
+                        enemy.burstChance = 0.1;
+                }
+                
+                // 根据关卡难度调整
+                const levelMultiplier = 1 + (gameState.currentLevel * 0.15);
+                enemy.attackDamage = Math.floor(enemy.attackDamage * levelMultiplier);
+                enemy.attackInterval = Math.max(1000, enemy.attackInterval - gameState.currentLevel * 150);
+                
+                // 初始化攻击计时器，错开各英雄攻击时间
+                enemy.lastAttackTime = Date.now() - Math.random() * enemy.attackInterval;
+                
+                console.log(`敌人 ${enemy.name} 初始化完成 - 攻击力: ${enemy.attackDamage}, 攻击间隔: ${enemy.attackInterval}ms`);
+            });
+            
+            gameState.enemyAITimer = setInterval(() => {
+                if (!gameState.isPlaying) return;
+                
+                const now = Date.now();
+                
+                // 随机选择一个存活的敌人攻击（模拟团战）
+                const aliveEnemies = gameState.enemies.filter(e => e.currentHealth > 0);
+                if (aliveEnemies.length === 0) return;
+                
+                aliveEnemies.forEach(enemy => {
+                    if (now - enemy.lastAttackTime >= enemy.attackInterval) {
+                        // 攻击玩家
+                        console.log(`敌人 ${enemy.name} 攻击玩家!`);
+                        enemyAttackPlayer(enemy);
+                        enemy.lastAttackTime = now;
+                        
+                        // 重置下次攻击间隔（带随机性）
+                        enemy.attackInterval = Math.max(1500, enemy.attackInterval * (0.8 + Math.random() * 0.4));
+                    }
+                });
+            }, 200); // 每200ms检查一次
+            
+            console.log('敌人AI已启动，定时器ID:', gameState.enemyAITimer);
+        }
+
+        // 敌人攻击玩家 - 王者荣耀风格
+        function enemyAttackPlayer(enemy) {
+            console.log(`敌人 ${enemy.name} 正在攻击玩家! 伤害: ${enemy.attackDamage}`);
+            
+            let damage = enemy.attackDamage;
+            let isBurst = false;
+            
+            // 暴击判定
+            if (Math.random() < enemy.burstChance) {
+                damage = Math.floor(damage * 1.5);
+                isBurst = true;
+                console.log(`暴击! 伤害提升到 ${damage}`);
+            }
+            
+            // 根据玩家血量调整伤害（残血保护）
+            const healthPercent = gameState.playerHealth / gameState.levels[gameState.currentLevel].playerMaxHealth;
+            if (healthPercent < 0.3) {
+                damage = Math.floor(damage * 0.7); // 残血时伤害降低30%
+                console.log(`残血保护，伤害降低到 ${damage}`);
+            }
+            
+            damage = Math.max(1, damage);
+            gameState.playerHealth = Math.max(0, gameState.playerHealth - damage);
+            
+            console.log(`玩家受到 ${damage} 点伤害，剩余血量: ${gameState.playerHealth}`);
+            
+            // 显示攻击特效
+            const playerAvatar = document.querySelector('.player-avatar');
+            if (playerAvatar) {
+                createAttackEffectAt(
+                    playerAvatar.getBoundingClientRect().left + playerAvatar.getBoundingClientRect().width / 2,
+                    playerAvatar.getBoundingClientRect().top - 10,
+                    'enemy',
+                    damage
+                );
+                
+                // 暴击特效
+                if (isBurst) {
+                    createBurstEffect(playerAvatar);
+                }
+            }
+            
+            // 粒子爆炸效果
+            if (backgroundParticles && playerAvatar) {
+                const rect = playerAvatar.getBoundingClientRect();
+                backgroundParticles.createExplosion(
+                    rect.left + rect.width / 2,
+                    rect.top + rect.height / 2,
+                    isBurst ? 15 : 8,
+                    isBurst ? '#ff4757' : '#ff6b6b'
+                );
+            }
+            
+            updateUI();
+            
+            if (gameState.playerHealth <= 0) {
+                gameOver(false);
+            }
+        }
+        
+        // 暴击特效
+        function createBurstEffect(targetElement) {
+            const rect = targetElement.getBoundingClientRect();
+            const burstEl = document.createElement('div');
+            burstEl.className = 'burst-effect';
+            burstEl.textContent = '暴击!';
+            burstEl.style.cssText = `
+                position: absolute;
+                left: ${rect.left + rect.width / 2}px;
+                top: ${rect.top - 30}px;
+                font-size: 40px;
+                font-weight: bold;
+                color: #ff4757;
+                text-shadow: 0 0 10px #ff4757;
+                transform: translate(-50%, -50%);
+                z-index: 200;
+                animation: burstAnim 0.8s ease-out forwards;
+            `;
+            if (effectContainer) {
+                effectContainer.appendChild(burstEl);
+                setTimeout(() => burstEl.remove(), 800);
+            }
+        }
+
+
+        // 处理玩家输入
+        let isProcessingInput = false; // 输入处理锁
+        
+        function handlePlayerInput() {
+            if (!playerInput || isProcessingInput) return;
+            
+            const inputValue = playerInput.value.trim();
+            if (!inputValue) return;
+            
+            // 设置处理锁
+            isProcessingInput = true;
+            
+            console.log('玩家输入:', inputValue, '战斗状态:', gameState.battleStarted);
+            
+            // 战斗开始条件：输入第一个字符
+            if (!gameState.battleStarted && inputValue) {
+                gameState.battleStarted = true;
+                gameState.gameStartTime = Date.now();
+                console.log('战斗开始！启动敌人AI...');
+                startEnemyAI(); // 现在才开始敌人AI
+            }
+            
+            if (!gameState.battleStarted) {
+                isProcessingInput = false;
+                return;
+            }
+            
+            const inputChar = inputValue.toLowerCase();
+            
+            // 检查是否匹配任何敌人的目标字母
+            let matched = false;
+            for (let enemy of gameState.enemies) {
+                console.log(`检查敌人 ${enemy.name}: 目标字母=${enemy.targetLetter}, 输入=${inputChar}, 血量=${enemy.currentHealth}`);
+                if (enemy.currentHealth > 0 && enemy.targetLetter === inputChar) {
+                    // 攻击该敌人
+                    attackEnemy(enemy);
+                    matched = true;
+                    break; // 只攻击第一个匹配的敌人
+                }
+            }
+            
+            // 如果没有匹配，视为错误输入
+            if (!matched) {
+                handleIncorrectInput();
+            }
+            
+            // 清空输入框
+            playerInput.value = '';
+            
+            // 恢复处理锁
+            isProcessingInput = false;
+            
+            // 重新聚焦输入框
+            playerInput.focus();
+            
+            // 释放处理锁
+            setTimeout(() => {
+                isProcessingInput = false;
+            }, 50); // 短暂延迟后释放锁
+        }
+
+        // 更新被攻击敌人的目标字母
+        function updateEnemyTargetLetter(enemy) {
+            enemy.targetLetter = generateRandomLetter();
+            const templateEl = enemy.element.querySelector('.enemy-template-letter');
+            if (templateEl) {
+                templateEl.textContent = enemy.targetLetter;
+            }
+        }
+
+        // 更新所有敌人的目标字母
+        function updateAllEnemyTargetLetters() {
+            gameState.enemies.forEach(enemy => {
+                if (enemy.currentHealth > 0) {
+                    enemy.targetLetter = generateRandomLetter();
+                    const templateEl = enemy.element.querySelector('.enemy-template-letter');
+                    if (templateEl) {
+                        templateEl.textContent = enemy.targetLetter;
+                    }
+                }
+            });
+        }
+
+        // 玩家攻击敌人 - 王者荣耀风格攻击系统
+        function attackEnemy(enemy) {
+            const level = gameState.levels[gameState.currentLevel];
+            const baseDamage = level.playerBaseDamage;
+            
+            // 连击系统 - 连续正确输入增加伤害
+            if (!gameState.comboCount) gameState.comboCount = 0;
+            if (!gameState.lastHitTime) gameState.lastHitTime = 0;
+            
+            const now = Date.now();
+            if (now - gameState.lastHitTime < 3000) {
+                gameState.comboCount++;
+            } else {
+                gameState.comboCount = 1;
+            }
+            gameState.lastHitTime = now;
+            
+            // 连击加成：每5连击增加10%伤害，最高80%
+            const comboMultiplier = 1 + Math.min(0.8, Math.floor(gameState.comboCount / 5) * 0.1);
+            
+            // 关卡加成：每关增加20%伤害
+            const levelMultiplier = 1 + gameState.currentLevel * 0.2;
+            
+            // 基础伤害计算 - 提升基础伤害
+            let damage = Math.floor(baseDamage * comboMultiplier * levelMultiplier / 5);
+            
+            // 暴击系统 - 20%暴击率，暴击伤害180%
+            let isCritical = false;
+            if (Math.random() < 0.20) {
+                damage = Math.floor(damage * 1.8);
+                isCritical = true;
+            }
+            
+            // 针对不同英雄类型的伤害调整
+            switch(enemy.role) {
+                case "assassin":
+                    // 刺客血少，伤害+20%
+                    damage = Math.floor(damage * 1.2);
+                    break;
+                case "mage":
+                    // 法师血少，伤害+15%
+                    damage = Math.floor(damage * 1.15);
+                    break;
+                case "marksman":
+                    // 射手血少，伤害+10%
+                    damage = Math.floor(damage * 1.1);
+                    break;
+                case "fighter":
+                    // 战士平衡，正常伤害
+                    break;
+                case "tank":
+                    // 坦克高防，伤害降低10%
+                    damage = Math.floor(damage * 0.9);
+                    break;
+            }
+            
+            // 确保最小伤害
+            damage = Math.max(5, damage);
+            
+            console.log(`攻击 ${enemy.name} - 基础伤害: ${baseDamage/5}, 连击: ${gameState.comboCount}x, 暴击: ${isCritical}, 最终伤害: ${damage}`);
+            
+            enemy.currentHealth = Math.max(0, enemy.currentHealth - damage);
+            
+            // 更新敌人血条
+            const healthFill = enemy.element.querySelector('.enemy-health-fill');
+            const healthText = enemy.element.querySelector('.enemy-health-text');
+            const healthPercent = (enemy.currentHealth / enemy.maxHealth) * 100;
+            healthFill.style.width = `${Math.max(0, healthPercent)}%`;
+            healthText.textContent = `${Math.max(0, enemy.currentHealth)}/${enemy.maxHealth}`;
+            
+            // 隐藏当前字母卡片
+            const templateLetterEl = enemy.element.querySelector('.enemy-template-letter');
+            if (templateLetterEl) {
+                templateLetterEl.classList.add('attacking');
+            }
+            
+            // 创建攻击特效 - 显示在卡片上方，不遮挡字母
+            if (enemy.element) {
+                const rect = enemy.element.getBoundingClientRect();
+                const x = rect.left + rect.width / 2;
+                const y = rect.top - 20; // 显示在卡片上方
+                createAttackEffectAt(x, y, 'player', damage, isCritical);
+                
+                // 添加命中效果 - 卡片震动和闪烁
+                enemy.element.classList.add('enemy-hit');
+                setTimeout(() => {
+                    enemy.element.classList.remove('enemy-hit');
+                }, 300);
+            }
+            
+            // 暴击特效
+            if (isCritical && enemy.element) {
+                const rect = enemy.element.getBoundingClientRect();
+                createPlayerCriticalEffect(rect.left + rect.width / 2, rect.top - 50);
+            }
+            
+            // 粒子爆炸效果 - 增强版 护眼配色
+            if (backgroundParticles && enemy.element) {
+                const rect = enemy.element.getBoundingClientRect();
+                const x = rect.left + rect.width / 2;
+                const y = rect.top + rect.height / 2;
+                
+                // 主爆炸 - 增加粒子数量
+                backgroundParticles.createExplosion(x, y, isCritical ? 30 : 22, isCritical ? '#d4a574' : '#7ab8a8');
+                
+                // 额外小爆炸 - 增加粒子数量
+                backgroundParticles.createExplosion(x - 25, y - 15, 10, isCritical ? '#c9976a' : '#5a9a8a');
+                backgroundParticles.createExplosion(x + 25, y + 15, 10, isCritical ? '#c9976a' : '#5a9a8a');
+                backgroundParticles.createExplosion(x, y - 20, 6, isCritical ? '#b8895a' : '#4a8a7a');
+            }
+            
+            // 检查敌人是否死亡
+            if (enemy.currentHealth <= 0) {
+                enemy.element.classList.add('enemy-defeated');
+                // 死亡时隐藏字母
+                if (templateLetterEl) {
+                    templateLetterEl.style.visibility = 'hidden';
+                }
+                setTimeout(() => {
+                    enemy.element.style.opacity = '0.3';
+                }, 300);
+                
+                // 增加分数和回血
+                gameState.score += gameState.levels[gameState.currentLevel].pointsPerKill;
+                const currentLevelConfig = gameState.levels[gameState.currentLevel];
+                const healAmount = Math.max(50, currentLevelConfig.healthGainPerKill);
+                gameState.playerHealth = Math.min(
+                    currentLevelConfig.playerMaxHealth,
+                    gameState.playerHealth + healAmount
+                );
+                
+                updateUI();
+                
+                // 检查是否所有敌人都被击败
+                const allDefeated = gameState.enemies.every(e => e.currentHealth <= 0);
+                if (allDefeated) {
+                    levelUp();
+                }
+            } else {
+                // 敌人未死亡，延迟更新目标字母
+                setTimeout(() => {
+                    updateEnemyTargetLetter(enemy);
+                    // 移除attacking类，保持字母可见
+                    if (templateLetterEl) {
+                        templateLetterEl.classList.remove('attacking');
+                    }
+                }, 800); // 延迟800毫秒显示新字母
+            }
+        }
+        
+        // 在指定位置创建攻击特效
+        function createAttackEffectAt(x, y, attacker, damage, isCritical = false) {
+            const effectEl = document.createElement('div');
+            
+            // 暴击伤害显示在屏幕中间
+            if (isCritical) {
+                effectEl.style.position = 'fixed';
+                effectEl.style.left = '50%';
+                effectEl.style.top = '50%';
+                effectEl.style.fontSize = '52px';
+                effectEl.style.textShadow = '0 0 20px #d4a574, 0 0 40px #d4a574';
+            } else {
+                effectEl.style.position = 'absolute';
+                effectEl.style.left = `${x}px`;
+                effectEl.style.top = `${y}px`;
+                effectEl.style.fontSize = '36px';
+                effectEl.style.textShadow = '0 0 10px #f5f0e6';
+            }
+            
+            effectEl.style.fontWeight = 'bold';
+            effectEl.style.zIndex = '100';
+            effectEl.style.pointerEvents = 'none';
+            effectEl.style.transform = 'translate(-50%, -50%)';
+            
+            if (attacker === 'player') {
+                effectEl.textContent = isCritical ? `-${damage}!` : `-${damage}`;
+                effectEl.style.color = isCritical ? '#d4a574' : '#7ab8a8';
+            } else {
+                effectEl.textContent = `-${damage}`;
+                effectEl.style.color = '#c9a87c';
+            }
+            
+            effectContainer.appendChild(effectEl);
+            
+            // 动画
+            let startTime = null;
+            const duration = isCritical ? 2000 : 800;
+            
+            function animate(currentTime) {
+                if (!startTime) startTime = currentTime;
+                const progress = currentTime - startTime;
+                const opacity = 1 - (progress / duration);
+                const translateY = -(progress / duration) * (isCritical ? 30 : 50);
+                
+                effectEl.style.opacity = opacity.toString();
+                effectEl.style.transform = `translate(-50%, calc(-50% + ${translateY}px))`;
+                
+                if (progress < duration) {
+                    requestAnimationFrame(animate);
+                } else {
+                    effectEl.remove();
+                }
+            }
+            
+            requestAnimationFrame(animate);
+        }
+        
+        // 玩家暴击特效 - 显示在屏幕中间
+        function createPlayerCriticalEffect(x, y) {
+            const critEl = document.createElement('div');
+            critEl.textContent = '暴击!';
+            critEl.style.cssText = `
+                position: fixed;
+                left: 50%;
+                top: 50%;
+                font-size: 64px;
+                font-weight: bold;
+                color: #d4a574;
+                text-shadow: 0 0 20px #d4a574, 0 0 40px #d4a574;
+                transform: translate(-50%, -50%);
+                z-index: 200;
+                animation: critAnimCenter 2s ease-out forwards;
+            `;
+            if (effectContainer) {
+                effectContainer.appendChild(critEl);
+                setTimeout(() => critEl.remove(), 2000);
+            }
+        }
+
+        // 错误输入处理
+        function handleIncorrectInput() {
+            // 扣血量作为惩罚
+            const damage = 15;
+            gameState.playerHealth = Math.max(0, gameState.playerHealth - damage);
+            
+            // 重置连击
+            gameState.comboCount = 0;
+            
+            // 显示错误提示
+            showErrorEffect(damage);
+            
+            updateUI();
+            
+            // 检查游戏结束
+            if (gameState.playerHealth <= 0) {
+                gameOver(false);
+            }
+        }
+        
+        // 显示错误提示效果 - 显示在屏幕中间
+        function showErrorEffect(damage) {
+            // 创建错误文字 - 屏幕中间
+            const errorEl = document.createElement('div');
+            errorEl.textContent = `输入错误! -${damage}`;
+            errorEl.style.cssText = `
+                position: fixed;
+                left: 50%;
+                top: 50%;
+                font-size: 56px;
+                font-weight: bold;
+                color: #b87a5a;
+                text-shadow: 0 0 15px #b87a5a, 0 0 30px #b87a5a;
+                transform: translate(-50%, -50%);
+                z-index: 200;
+                animation: errorAnimCenter 2s ease-out forwards;
+            `;
+            if (effectContainer) {
+                effectContainer.appendChild(errorEl);
+                setTimeout(() => errorEl.remove(), 2000);
+            }
+            
+            // 粒子爆炸效果 - 屏幕中间
+            if (backgroundParticles) {
+                backgroundParticles.createExplosion(
+                    window.innerWidth / 2,
+                    window.innerHeight / 2,
+                    20,
+                    '#b87a5a'
+                );
+            }
+        }
+
+        // 升级
+        function levelUp() {
+            // 计算游戏时长
+            gameState.totalGameTime = Date.now() - gameState.gameStartTime;
+            
+            if (gameState.currentLevel >= gameState.levels.length - 1) {
+                // 最后一关通关
+                gameOver(true);
+                return;
+            }
+            
+            gameState.currentLevel++;
+            
+            // 停止旧的敌人AI
+            if (gameState.enemyAITimer) {
+                clearInterval(gameState.enemyAITimer);
+                gameState.enemyAITimer = null;
+            }
+            
+            // 重置玩家血量为新关卡的满血
+            gameState.playerHealth = gameState.levels[gameState.currentLevel].playerMaxHealth;
+            
+            // 重置战斗状态
+            gameState.battleStarted = false;
+            gameState.gameStartTime = null;
+            
+            // 重置连击计数
+            gameState.comboCount = 0;
+            gameState.lastHitTime = 0;
+            
+            createEnemies();
+            updateUI();
+            showLevelUpEffect();
+            
+            // 清空输入框
+            if (playerInput) {
+                playerInput.value = '';
+                playerInput.focus();
+            }
+        }
+
+        // 显示升级特效
+        function showLevelUpEffect() {
+            const levelUpEl = document.createElement('div');
+            levelUpEl.className = 'level-up-effect';
+            levelUpEl.textContent = `🎉 ${gameState.levels[gameState.currentLevel].name} 🎉`;
+            effectContainer.appendChild(levelUpEl);
+            
+            setTimeout(() => {
+                levelUpEl.style.opacity = '0';
+                levelUpEl.style.transform = 'translate(-50%, -50%) scale(0.5)';
+                setTimeout(() => {
+                    levelUpEl.remove();
+                }, 500);
+            }, 2000);
+        }
+
+        // 创建攻击特效
+        function createAttackEffect(targetElement, attacker, damage) {
+            const rect = targetElement.getBoundingClientRect();
+            const x = rect.left + rect.width / 2;
+            const y = rect.top + rect.height / 2;
+            
+            const effectEl = document.createElement('div');
+            effectEl.style.position = 'absolute';
+            effectEl.style.left = `${x}px`;
+            effectEl.style.top = `${y}px`;
+            effectEl.style.fontSize = '20px';
+            effectEl.style.fontWeight = 'bold';
+            effectEl.style.zIndex = '100';
+            effectEl.style.pointerEvents = 'none';
+            effectEl.style.textShadow = '0 0 8px white';
+            effectEl.style.transform = 'translate(-50%, -50%)';
+            
+            if (attacker === 'player') {
+                effectEl.textContent = `-${damage}`;
+                effectEl.style.color = '#4ecdc4';
+            } else {
+                effectEl.textContent = `-${damage}`;
+                effectEl.style.color = '#ff6b6b';
+            }
+            
+            effectContainer.appendChild(effectEl);
+            
+            // 动画
+            let startTime = null;
+            const duration = 800;
+            
+            function animate(currentTime) {
+                if (!startTime) startTime = currentTime;
+                const progress = currentTime - startTime;
+                const opacity = 1 - (progress / duration);
+                const translateY = -(progress / duration) * 50;
+                
+                effectEl.style.opacity = opacity.toString();
+                effectEl.style.transform = `translate(-50%, ${translateY}px)`;
+                
+                if (progress < duration) {
+                    requestAnimationFrame(animate);
+                } else {
+                    effectEl.remove();
+                }
+            }
+            
+            requestAnimationFrame(animate);
+        }
+
+        // 更新UI
+        function updateUI() {
+            const currentLevelConfig = gameState.levels[gameState.currentLevel];
+            if (!currentLevelConfig) {
+                console.error('当前关卡配置不存在:', gameState.currentLevel);
+                return;
+            }
+            
+            currentLevelEl.textContent = currentLevelConfig.name;
+            const maxHealth = currentLevelConfig.playerMaxHealth || 1200;
+            const currentHealth = gameState.playerHealth || maxHealth;
+            const healthPercent = (currentHealth / maxHealth) * 100;
+            
+            if (playerHealthFill) {
+                playerHealthFill.style.width = `${Math.max(0, Math.min(100, healthPercent))}%`;
+                playerHealthText.textContent = `${Math.max(0, currentHealth)}/${maxHealth}`;
+            }
+            if (playerHealthFillTop) {
+                playerHealthFillTop.style.width = `${Math.max(0, Math.min(100, healthPercent))}%`;
+                playerHealthTextTop.textContent = `${Math.max(0, currentHealth)}/${maxHealth}`;
+            }
+            scoreEl.textContent = gameState.score || 0;
+        }
+
+        // 游戏结束
+        function gameOver(isWin) {
+            gameState.isPlaying = false;
+            if (gameState.enemyAITimer) {
+                clearInterval(gameState.enemyAITimer);
+            }
+            
+            // 显示游戏结果
+            setTimeout(() => {
+                let message = '';
+                if (isWin) {
+                    const minutes = Math.floor(gameState.totalGameTime / 60000);
+                    const seconds = Math.floor((gameState.totalGameTime % 60000) / 1000);
+                    message = `🏆 恭喜通关！\n最终得分：${gameState.score}\n游戏时长：${minutes}分${seconds}秒\n你已成为真正的王者！`;
+                } else {
+                    message = `💀 战斗失败！\n最终得分：${gameState.score}\n再接再厉，召唤师！`;
+                }
+                alert(message);
+                initGame();
+            }, 1000);
+        }
+
+        // 辅助函数：颜色变暗
+        function darkenColor(color, percent) {
+            let R = parseInt(color.substring(1, 3), 16);
+            let G = parseInt(color.substring(3, 5), 16);
+            let B = parseInt(color.substring(5, 7), 16);
+            
+            R = Math.floor(R * (100 - percent) / 100);
+            G = Math.floor(G * (100 - percent) / 100);
+            B = Math.floor(B * (100 - percent) / 100);
+            
+            R = Math.min(255, R);
+            G = Math.min(255, G);
+            B = Math.min(255, B);
+            
+            const toHex = (c) => c.toString(16).padStart(2, '0');
+            return '#' + toHex(R) + toHex(G) + toHex(B);
+        }
+
+        // 事件监听
+        if (playerInput) {
+            playerInput.addEventListener('input', () => {
+                handlePlayerInput();
+            });
+        }
+        
+        if (fullscreenBtn) {
+            fullscreenBtn.addEventListener('click', toggleFullscreen);
+        }
+
+        // 窗口大小调整
+        window.addEventListener('resize', () => {
+            if (backgroundParticles) {
+                backgroundParticles.resize();
+            }
+        });
+
+        // 初始化
+        window.addEventListener('load', () => {
+            initGame();
+            if (playerInput) {
+                playerInput.focus();
+            }
+        });
+    </script>
+</body>
+</html>

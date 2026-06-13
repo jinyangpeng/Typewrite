@@ -1,0 +1,52 @@
+# 键盘指法练习 - 闯关模式
+
+## 第1关：基础键位 (Home Row)
+asdf jkl;
+fdsa ;lkj
+asdf jkl; asdf jkl;
+fdsa ;lkj fdsa ;lkj
+
+## 第2关：左手延伸 (Left Hand Extension)
+qwer asdf zxcv
+rewq fdsa vcxz
+qwer asdf zxcv qwer asdf zxcv
+rewq fdsa vcxz rewq fdsa vcxz
+
+## 第3关：右手延伸 (Right Hand Extension)
+jkl; uiop nm,.
+;lkj poiuy .,mn
+jkl; uiop nm,. jkl; uiop nm,.
+;lkj poiuy .,mn ;lkj poiuy .,mn
+
+## 第4关：数字键位 (Number Keys)
+1234 5678 90-=
+4321 8765 =-09
+1234 5678 90-= 1234 5678 90-=
+4321 8765 =-09 4321 8765 =-09
+
+## 第5关：混合练习 (Mixed Practice)
+qwerty asdfgh zxcvbn
+ytrewq hgfdsa nbvcxz
+uiop[] jkl;' nm,./
+][poiuy ';lkj /. ,mn
+
+## 第6关：速度挑战 (Speed Challenge)
+the quick brown fox jumps over the lazy dog
+pack my box with five dozen liquor jugs
+how vexingly quick daft zebras jump
+sphinx of black quartz, judge my vow
+
+## 第7关：大师级 (Master Level)
+Programming requires practice and patience
+JavaScript is a powerful programming language
+Type fast but accurately, speed comes with time
+Master your keyboard, master your productivity
+
+## 第8关：终极挑战 (Ultimate Challenge)
+The five boxing wizards jump quickly while typing code efficiently
+Pack my red box with fifty quality jumping jacks and six zebra pens
+How quickly daft jumping zebras vex by programming in JavaScript
+Sphinx of black quartz, judge my vow while coding efficiently
+
+恭喜你完成所有关卡！你的打字技能已经达到了专业水平！🎉
+继续练习，保持手感，成为打字大师！💪

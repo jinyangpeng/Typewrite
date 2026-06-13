@@ -1,0 +1,602 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>键盘指法大冒险 - 游戏模式</title>
+    <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+    <div class="game-container">
+        <!-- 游戏UI - 右上角 -->
+        <div class="game-ui">
+            <div class="ui-item level-display"><span id="currentLevel">1</span></div>
+            <!-- 生命值 -->
+            <div class="ui-item">
+                <div class="health-container">
+                    <div class="health-bar">
+                        <div id="healthFill" class="health-fill"></div>
+                    </div>
+                    <div class="health-text" id="healthText">100</div>
+                </div>
+            </div>
+            <div class="ui-item score-display">得分: <span id="score">0</span></div>
+            <!-- 速度控制 -->
+            <div class="ui-item">
+                <div class="speed-control">
+                    <div class="speed-label">初始速度</div>
+                    <input type="range" id="speedSlider" class="speed-slider" min="1" max="20" value="10">
+                    <div class="speed-value">正常 (<span id="speedValue">10</span>)</div>
+                </div>
+            </div>
+        </div>
+
+        <!-- 游戏主区域 -->
+        <div class="game-area" id="gameArea">
+            <!-- 粒子效果Canvas -->
+            <canvas id="particleCanvas" class="particle-canvas"></canvas>
+            <!-- 掉落的字母会在这里动态生成 -->
+        </div>
+
+        <!-- 键盘提示 - 底部居中 -->
+        <div class="keyboard-display" id="keyboardDisplay">
+            当前目标键位: <span id="targetKey">A</span>
+        </div>
+
+        <!-- 等级提升特效 -->
+        <div class="level-up-text" id="levelUpText">LEVEL UP!</div>
+
+        <!-- 游戏结束屏幕 -->
+        <div class="game-over-screen" id="gameOverScreen">
+            <div class="game-over-content">
+                <div class="game-over-title">🎉 恭喜通关！</div>
+                <div class="game-over-score">最终得分: <span id="finalScore">0</span></div>
+                <button class="restart-btn" id="restartBtn">再玩一次</button>
+            </div>
+        </div>
+        
+        <!-- 返回首页按钮 -->
+        <div class="home-button">
+            <button onclick="location.href='index.html'" class="btn home-btn">🏠 返回首页</button>
+        </div>
+        
+        <!-- 游戏提示 -->
+        <div class="game-hint">按对应键位击中掉落的字母！</div>
+    </div>
+
+    <script>
+        // 游戏配置 - 王者荣耀等级设计（含多字母模式）
+        const gameConfig = {
+            levels: [
+                { 
+                    name: "第1关 倔强青铜", 
+                    keys: "asdfjkl;", 
+                    fallDuration: 20,
+                    pointsPerCorrect: 15,
+                    healthGainPerCorrect: 4,
+                    multiLetter: false // 单字母模式
+                },
+                { 
+                    name: "第2关 秩序白银", 
+                    keys: "qwerzxcv", 
+                    fallDuration: 18,
+                    pointsPerCorrect: 18,
+                    healthGainPerCorrect: 3,
+                    multiLetter: false
+                },
+                { 
+                    name: "第3关 荣耀黄金", 
+                    keys: "uiopnm,.", 
+                    fallDuration: 16,
+                    pointsPerCorrect: 18,
+                    healthGainPerCorrect: 3,
+                    multiLetter: false
+                },
+                { 
+                    name: "第4关 尊贵铂金", 
+                    keys: "1234567890-=", 
+                    fallDuration: 14,
+                    pointsPerCorrect: 20,
+                    healthGainPerCorrect: 3,
+                    multiLetter: false
+                },
+                { 
+                    name: "第5关 永恒钻石", 
+                    keys: "qwertyuiopasdfghjkl;zxcvbnm,./1234567890", 
+                    fallDuration: 12,
+                    pointsPerCorrect: 22,
+                    healthGainPerCorrect: 2,
+                    multiLetter: true, // 启用双字母模式
+                    letterCount: 2
+                },
+                { 
+                    name: "第6关 至尊星耀", 
+                    keys: "qwertyuiop[]\\asdfghjkl;'zxcvbnm,./1234567890-=!@#$%^&*()", 
+                    fallDuration: 10,
+                    pointsPerCorrect: 25,
+                    healthGainPerCorrect: 2,
+                    multiLetter: true, // 启用三字母模式
+                    letterCount: 3
+                },
+                { 
+                    name: "第7关 最强王者", 
+                    keys: "all keys", 
+                    fallDuration: 8,
+                    pointsPerCorrect: 30,
+                    healthGainPerCorrect: 1,
+                    multiLetter: true, // 启用四字母模式
+                    letterCount: 4
+                },
+                { 
+                    name: "第8关 巅峰王者", 
+                    keys: "random", 
+                    fallDuration: 6,
+                    pointsPerCorrect: 35,
+                    healthGainPerCorrect: 1,
+                    multiLetter: true, // 启用五字母模式
+                    letterCount: 5
+                }
+            ],
+            spawnInterval: 2000, // 固定生成间隔（3秒）
+            maxHealth: 100,
+            healthLossPerWrong: 20,
+            healthLossPerMissed: 25  // 漏掉字母的扣血量
+        };
+
+        // 游戏状态
+        let gameState = {
+            currentLevel: 0,
+            health: 200, // 初始生命值保持200
+            maxHealth: 300, // 初始生命上限调整为300
+            score: 0,
+            isPlaying: false,
+            fallingLetters: [],
+            spawnTimer: null,
+            baseSpeedFactor: 1.0, // UI设置的基础速度因子
+            lastUpdateTime: 0,
+            correctStreak: 0, // 连续正确计数
+            totalCorrect: 0   // 总正确次数
+        };
+
+        // DOM元素
+        const gameArea = document.getElementById('gameArea');
+        const currentLevelEl = document.getElementById('currentLevel');
+        const healthFill = document.getElementById('healthFill');
+        const scoreEl = document.getElementById('score');
+        const targetKeyEl = document.getElementById('targetKey');
+        const levelUpText = document.getElementById('levelUpText');
+        const gameOverScreen = document.getElementById('gameOverScreen');
+        const finalScoreEl = document.getElementById('finalScore');
+        const restartBtn = document.getElementById('restartBtn');
+        const speedSlider = document.getElementById('speedSlider');
+        const speedValue = document.getElementById('speedValue');
+
+        // 粒子效果系统
+        const particleCanvas = document.getElementById('particleCanvas');
+        const particleCtx = particleCanvas.getContext('2d');
+        
+        // 设置Canvas尺寸
+        function resizeParticleCanvas() {
+            particleCanvas.width = window.innerWidth;
+            particleCanvas.height = window.innerHeight;
+        }
+        
+        window.addEventListener('resize', resizeParticleCanvas);
+        resizeParticleCanvas();
+        
+        // 粒子类
+        class Particle {
+            constructor(x, y, color) {
+                this.x = x;
+                this.y = y;
+                this.color = color;
+                this.size = Math.random() * 4 + 2;
+                this.speedX = Math.random() * 6 - 3;
+                this.speedY = Math.random() * 6 - 3;
+                this.alpha = 1;
+                this.decay = Math.random() * 0.03 + 0.015;
+            }
+            
+            update() {
+                this.x += this.speedX;
+                this.y += this.speedY;
+                this.alpha -= this.decay;
+                this.size *= 0.98;
+            }
+            
+            draw() {
+                particleCtx.save();
+                particleCtx.globalAlpha = this.alpha;
+                particleCtx.fillStyle = this.color;
+                particleCtx.beginPath();
+                particleCtx.arc(this.x, this.y, this.size, 0, Math.PI * 2);
+                particleCtx.fill();
+                particleCtx.restore();
+            }
+        }
+        
+        let particles = [];
+        
+        // 创建爆炸粒子效果
+        function createExplosion(x, y, color = '#28a745', particleCount = 20) {
+            for (let i = 0; i < particleCount; i++) {
+                particles.push(new Particle(x, y, color));
+            }
+        }
+        
+        // 创建子弹轨迹效果
+        function createBulletTrail(startX, startY, endX, endY) {
+            const steps = 10;
+            for (let i = 0; i <= steps; i++) {
+                const x = startX + (endX - startX) * (i / steps);
+                const y = startY + (endY - startY) * (i / steps);
+                setTimeout(() => {
+                    createExplosion(x, y, '#28a745', 3);
+                }, i * 20);
+            }
+        }
+        
+        // 动画循环
+        function animateParticles() {
+            particleCtx.clearRect(0, 0, particleCanvas.width, particleCanvas.height);
+            
+            for (let i = particles.length - 1; i >= 0; i--) {
+                particles[i].update();
+                particles[i].draw();
+                
+                if (particles[i].alpha <= 0) {
+                    particles.splice(i, 1);
+                }
+            }
+            
+            requestAnimationFrame(animateParticles);
+        }
+        
+        animateParticles();
+
+        // 正确输入处理
+        function handleCorrectInput(targetLetter) {
+            // 获取字母位置用于特效
+            const rect = targetLetter.getBoundingClientRect();
+            const centerX = rect.left + rect.width / 2;
+            const centerY = rect.top + rect.height / 2;
+            
+            // 创建子弹轨迹（从屏幕底部到字母位置）
+            const bulletStartX = centerX;
+            const bulletStartY = window.innerHeight - 50;
+            createBulletTrail(bulletStartX, bulletStartY, centerX, centerY);
+            
+            // 创建爆炸特效
+            createExplosion(centerX, centerY, '#28a745', 30);
+            
+            // 添加CSS爆炸特效
+            targetLetter.classList.add('correct');
+            
+            // 爆炸后移除字母
+            setTimeout(() => {
+                if (targetLetter.parentNode) {
+                    targetLetter.remove();
+                    const index = gameState.fallingLetters.indexOf(targetLetter);
+                    if (index > -1) {
+                        gameState.fallingLetters.splice(index, 1);
+                    }
+                }
+            }, 300); // 爆炸动画持续300ms
+            
+            const level = gameConfig.levels[gameState.currentLevel];
+            gameState.score += level.pointsPerCorrect;
+            gameState.totalCorrect++; // 增加总正确次数
+            
+            // 连续正确计数
+            gameState.correctStreak++;
+            
+            // 计算生命值增长和上限增长
+            const healthGain = level.healthGainPerCorrect;
+            gameState.health = Math.min(gameState.maxHealth, gameState.health + healthGain);
+            
+            // 生命上限增长机制
+            updateMaxHealth();
+            
+            updateUI();
+            
+            // 检查是否升级（每积累100分升一级）
+            if (gameState.score >= (gameState.currentLevel + 1) * 100) {
+                levelUp();
+            }
+        }
+
+        // 更新生命上限的算法
+        function updateMaxHealth() {
+            // 基础算法：从300开始，每5次正确输入增加1点生命上限
+            const baseMaxHealth = 300 + Math.floor(gameState.totalCorrect / 5);
+            
+            // 段位加成：高段位获得更多上限增长
+            const levelMultiplier = 1 + (gameState.currentLevel * 0.1); // 青铜1.0x, 王者1.7x
+            const levelBonus = Math.floor((baseMaxHealth - 300) * (levelMultiplier - 1));
+            
+            // 连续正确奖励：连续正确越多，临时加成越高
+            const streakBonus = Math.min(20, Math.floor(gameState.correctStreak / 3)); // 最多20点
+            
+            // 计算最终生命上限
+            const newMaxHealth = 300 + Math.floor((baseMaxHealth - 300) * levelMultiplier) + streakBonus;
+            
+            // 设置合理的上限（调整为400点生命上限）
+            gameState.maxHealth = Math.min(newMaxHealth, 400); // 最大400点生命上限
+        }
+
+        // 错误输入处理
+        function handleIncorrectInput() {
+            // 重置连续正确计数
+            gameState.correctStreak = 0;
+            
+            // 扣血
+            gameState.health = Math.max(0, gameState.health - gameConfig.healthLossPerWrong);
+            
+            // 更新UI
+            updateUI();
+        }
+
+        // 漏掉字母处理
+        function loseHealth(reason) {
+            gameState.correctStreak = 0; // 重置连续正确计数
+            const loss = reason === 'wrong' ? gameConfig.healthLossPerWrong : gameConfig.healthLossPerMissed;
+            gameState.health = Math.max(0, gameState.health - loss);
+            updateUI();
+        }
+
+        // 更新UI
+        function updateUI() {
+            currentLevelEl.textContent = gameConfig.levels[gameState.currentLevel].name;
+            healthFill.style.width = `${(gameState.health / gameState.maxHealth) * 100}%`;
+            // 显示生命值数字
+            const healthText = document.querySelector('.health-text');
+            if (healthText) {
+                healthText.textContent = `${gameState.health}/${gameState.maxHealth}`;
+            }
+            scoreEl.textContent = gameState.score;
+            
+            if (gameState.health <= 0) {
+                gameOver(false);
+            }
+        }
+
+        // 初始化游戏
+        function initGame() {
+            gameState.currentLevel = 0;
+            gameState.health = 200; // 重置生命值为200
+            gameState.maxHealth = 300; // 重置生命上限为300
+            gameState.score = 0;
+            gameState.isPlaying = true;
+            gameState.fallingLetters = [];
+            gameState.correctStreak = 0;
+            gameState.totalCorrect = 0;
+            
+            // 清理现有字母
+            clearAllLetters();
+            
+            updateUI();
+            startLevel();
+        }
+
+        // 开始新关卡
+        function startLevel() {
+            if (gameState.currentLevel >= gameConfig.levels.length) {
+                gameOver(true);
+                return;
+            }
+            
+            const level = gameConfig.levels[gameState.currentLevel];
+            targetKeyEl.textContent = level.keys;
+            
+            // 清除现有字母
+            clearAllLetters();
+            
+            // 开始生成字母
+            startSpawning();
+        }
+
+        // 开始生成字母
+        function startSpawning() {
+            // 清理之前的定时器
+            if (gameState.spawnTimer) {
+                clearInterval(gameState.spawnTimer);
+            }
+            
+            // 使用固定生成间隔
+            gameState.spawnTimer = setInterval(() => {
+                if (gameState.isPlaying) {
+                    createFallingLetter();
+                }
+            }, gameConfig.spawnInterval);
+        }
+
+        // 创建掉落的字母
+        function createFallingLetter() {
+            const level = gameConfig.levels[gameState.currentLevel];
+            
+            let letterContent = '';
+            let targetKeys = [];
+            
+            if (level.multiLetter && level.letterCount > 1) {
+                // 多字母模式
+                for (let i = 0; i < level.letterCount; i++) {
+                    const randomKey = level.keys[Math.floor(Math.random() * level.keys.length)];
+                    letterContent += randomKey;
+                    targetKeys.push(randomKey);
+                }
+            } else {
+                // 单字母模式
+                const randomKey = level.keys[Math.floor(Math.random() * level.keys.length)];
+                letterContent = randomKey;
+                targetKeys = [randomKey];
+            }
+            
+            const letter = document.createElement('div');
+            letter.className = 'falling-letter';
+            letter.textContent = letterContent;
+            letter.dataset.target = targetKeys.join(','); // 存储目标键数组
+            
+            // 随机分配形状 (1-5)
+            const randomShape = Math.floor(Math.random() * 5) + 1;
+            letter.classList.add(`shape-${randomShape}`);
+            
+            // 调整尺寸以适应多字母
+            if (level.multiLetter && level.letterCount > 1) {
+                const width = Math.min(140 + (level.letterCount - 1) * 30, 280);
+                letter.style.width = `${width}px`;
+                letter.style.minWidth = `${width}px`;
+                letter.style.fontSize = `${Math.max(60, 100 - (level.letterCount - 1) * 10)}px`;
+            }
+            
+            // 随机水平位置 - 考虑新的最大尺寸
+            const maxWidth = level.multiLetter ? 280 : 140;
+            const x = Math.random() * (window.innerWidth - maxWidth);
+            letter.style.left = `${x}px`;
+            // 设置初始顶部位置 - 完整显示在屏幕顶部（最高为可显示区域+10px）
+            letter.style.top = '-10px'; // 从屏幕顶部上方10px开始
+            
+            // 使用UI设置的基础速度因子调整掉落速度（只影响动画持续时间）
+            const adjustedFallDuration = Math.max(1, level.fallDuration / gameState.baseSpeedFactor);
+            letter.style.animationDuration = `${adjustedFallDuration}s`;
+            
+            gameArea.appendChild(letter);
+            gameState.fallingLetters.push(letter);
+            
+            // 字母落地时扣血
+            setTimeout(() => {
+                if (letter.parentNode && !letter.classList.contains('correct') && !letter.classList.contains('incorrect')) {
+                    letter.remove();
+                    const index = gameState.fallingLetters.indexOf(letter);
+                    if (index > -1) {
+                        gameState.fallingLetters.splice(index, 1);
+                    }
+                    loseHealth('missed'); // 漏掉字母扣25血
+                }
+            }, adjustedFallDuration * 1000);
+        }
+
+        // 清除所有字母
+        function clearAllLetters() {
+            gameState.fallingLetters.forEach(letter => {
+                if (letter.parentNode) {
+                    letter.remove();
+                }
+            });
+            gameState.fallingLetters = [];
+        }
+
+        // 升级处理
+        function levelUp() {
+            gameState.currentLevel++;
+            updateUI();
+            startLevel();
+            
+            // 显示升级动画
+            levelUpText.textContent = gameConfig.levels[gameState.currentLevel].name;
+            levelUpText.style.display = 'block';
+            setTimeout(() => {
+                levelUpText.style.display = 'none';
+            }, 2000);
+        }
+
+        // 游戏结束
+        function gameOver(isWin) {
+            gameState.isPlaying = false;
+            
+            // 清理定时器
+            if (gameState.spawnTimer) {
+                clearInterval(gameState.spawnTimer);
+            }
+            
+            finalScoreEl.textContent = gameState.score;
+            gameOverScreen.classList.add('active');
+            
+            if (isWin) {
+                document.querySelector('.game-over-title').textContent = '🏆 终极胜利！';
+                document.querySelector('.game-over-title').style.color = '#ffd700';
+            } else {
+                document.querySelector('.game-over-title').textContent = '💔 游戏结束';
+                document.querySelector('.game-over-title').style.color = '#e74c3c';
+            }
+        }
+
+        // 键盘事件处理
+        document.addEventListener('keydown', (event) => {
+            if (!gameState.isPlaying) return;
+            
+            const key = event.key.toLowerCase();
+            
+            // 查找匹配的目标字母
+            for (let i = gameState.fallingLetters.length - 1; i >= 0; i--) {
+                const letter = gameState.fallingLetters[i];
+                const targetKeys = letter.dataset.target.split(',');
+                
+                // 检查是否匹配多字母中的任何一个
+                for (let j = 0; j < targetKeys.length; j++) {
+                    if (key === targetKeys[j].toLowerCase()) {
+                        // 如果是多字母，移除已匹配的字母
+                        if (targetKeys.length > 1) {
+                            targetKeys.splice(j, 1);
+                            if (targetKeys.length === 0) {
+                                // 所有字母都匹配完成
+                                handleCorrectInput(letter);
+                            } else {
+                                // 更新剩余目标字母
+                                letter.dataset.target = targetKeys.join(',');
+                                // 给予部分奖励
+                                const level = gameConfig.levels[gameState.currentLevel];
+                                gameState.score += Math.floor(level.pointsPerCorrect / (targetKeys.length + 1));
+                                gameState.health = Math.min(gameState.maxHealth, gameState.health + Math.floor(level.healthGainPerCorrect / (targetKeys.length + 1)));
+                                updateUI();
+                            }
+                        } else {
+                            // 单字母模式
+                            handleCorrectInput(letter);
+                        }
+                        return; // 只处理第一个匹配的字母
+                    }
+                }
+            }
+            
+            // 如果没有匹配的字母，但有字母在屏幕上，说明按错了
+            if (gameState.fallingLetters.length > 0) {
+                handleIncorrectInput();
+            }
+        });
+
+        // 重启游戏
+        restartBtn.addEventListener('click', () => {
+            gameOverScreen.classList.remove('active');
+            initGame();
+        });
+
+        // 速度标签映射（扩展到20级，更慢的选项）
+        const speedLabels = ['龟速', '超慢', '极慢', '很慢', '慢', '较慢', '正常', '较快', '快', '很快', '极快', '超快', '极速', '疯狂', '地狱', '末日', '光速', '闪电', '瞬移', '量子'];
+
+        // 速度滑块事件处理
+        speedSlider.addEventListener('input', () => {
+            const speedLevel = parseInt(speedSlider.value);
+            speedValue.textContent = speedLevel;
+            document.querySelector('.speed-value').textContent = `${speedLabels[speedLevel - 1]} (${speedLevel})`;
+            
+            // 计算速度因子 (1-20 对应 0.1-2.0) - 更慢的范围
+            gameState.baseSpeedFactor = 0.1 + (speedLevel - 1) * 0.095;
+            
+            // 如果正在游戏中，重新开始当前关卡以应用新速度
+            if (gameState.isPlaying) {
+                startLevel();
+            }
+        });
+
+        // 启动游戏
+        window.addEventListener('load', initGame);
+
+        // 清理函数
+        window.addEventListener('beforeunload', () => {
+            if (gameState.spawnTimer) {
+                clearInterval(gameState.spawnTimer);
+            }
+        });
+    </script>
+</body>
+</html>

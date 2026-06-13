@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>打字练习软件</title>
+    <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+    <div class="container">
+        <!-- 状态信息 - 移到顶部 -->
+        <div class="status-bar">
+            <div id="accuracy">准确率: 0%</div>
+            <div id="wpm">速度: 0 WPM</div>
+            <div id="progress">进度: 0%</div>
+            <button id="fullscreenBtn">进入全屏</button>
+        </div>
+        
+        <!-- 范本菜单 -->
+        <div class="template-menu">
+            <button class="template-btn active" data-template="english-words">英语单词</button>
+            <button class="template-btn" data-template="chinese-poems">古诗</button>
+            <button class="template-btn" data-template="english-sentences">英文短句</button>
+            <button class="template-btn" data-template="finger-exercise">指法练习</button>
+            <button class="template-btn" data-template="game-mode">🎮 射击游戏</button>
+            <button class="template-btn" data-template="battle-mode">⚔️ 1 vs 5 对战</button>
+            <button class="template-btn" data-template="poetry-game">📜 诗词飞花令</button>
+            <button class="template-btn" data-template="custom">自定义文件</button>
+        </div>
+        
+        <!-- 全屏模式下的组合工具栏 -->
+        <div class="fullscreen-toolbar" style="display: none;">
+            <div class="toolbar-left">
+                <button class="template-btn active" data-template="english-words">英语单词</button>
+                <button class="template-btn" data-template="chinese-poems">古诗</button>
+                <button class="template-btn" data-template="english-sentences">英文短句</button>
+                <button class="template-btn" data-template="finger-exercise">指法练习</button>
+                <button class="template-btn" data-template="game-mode">🎮 射击游戏</button>
+            <button class="template-btn" data-template="battle-mode">⚔️ 1 vs 5 对战</button>
+            <button class="template-btn" data-template="fun-mode">🎪 趣味游戏</button>
+            <button class="template-btn" data-template="custom">自定义文件</button>
+            </div>
+            <div class="toolbar-right">
+                <div id="accuracy-fs">准确率: 0%</div>
+                <div id="wpm-fs">速度: 0 WPM</div>
+                <div id="progress-fs">进度: 0%</div>
+                <button id="fullscreenBtnFs">退出全屏</button>
+            </div>
+        </div>
+        
+        <!-- 控制面板 -->
+        <div class="control-panel">
+            <h1>打字练习软件</h1>
+            
+            <!-- 文件选择（仅在自定义文件时显示） -->
+            <div class="control-group" id="fileInputGroup" style="display: none;">
+                <label for="fileInput">选择本地文章:</label>
+                <input type="file" id="fileInput" accept=".txt,.md">
+            </div>
+        </div>
+        
+        <!-- 练习区域 - 斑马纹格式 -->
+        <div class="practice-area">
+            <div id="zebraContainer" class="zebra-container"></div>
+        </div>
+    </div>
+    
+    <script src="script.js"></script>
+</body>
+</html>
